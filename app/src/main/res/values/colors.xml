@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cores principais -->
+    <color name="mimo_orange">#FF6900</color>
+    <color name="mimo_orange_dark">#E05E00</color>
+    <color name="mimo_black">#1C1C1E</color>
+    <color name="mimo_gray">#8E8E93</color>
+
+    <!-- Fundos -->
+    <color name="background">#FFFFFF</color>
+    <color name="surface">#F5F5F7</color>
+
+    <!-- Baloes de conversa -->
+    <color name="bubble_user">#FF6900</color>
+    <color name="bubble_mimo">#F0F0F3</color>
+    <color name="text_user">#FFFFFF</color>
+    <color name="text_mimo">#1C1C1E</color>
+</resources>
