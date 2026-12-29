@@ -23,7 +23,7 @@ import okhttp3.Response;
  */
 public class MiMoApi {
 
-    // ----- Configuracao do provedor (cérebro intercambiavel) -----
+    // ----- Configuracao do provedor (cerebro intercambiavel) -----
     private static final String BASE_URL = "https://api.xiaomimimo.com/v1/chat/completions";
     private static final String MODEL = "mimo-v2.6-flash";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
@@ -92,8 +92,15 @@ public class MiMoApi {
                 @Override
                 public void onResponse(Call call, Response response) {
                     try {
-                        String responseBody = response.body() != null
-                                ? response.body().string() : "";
+                        String responseBody = "";
+                        if (response.body() != null) {
+                            try {
+                                responseBody = response.body().string();
+                            } catch (IOException e) {
+                                listener.onError("Erro ao ler a resposta do MiMo.");
+                                return;
+                            }
+                        }
 
                         if (!response.isSuccessful()) {
                             String error = "Erro " + response.code();
