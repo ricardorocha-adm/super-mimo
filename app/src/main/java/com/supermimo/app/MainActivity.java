@@ -1,6 +1,7 @@
 package com.supermimo.app;
 
 import android.content.Intent;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
@@ -20,6 +21,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Locale;
@@ -28,11 +31,13 @@ import java.util.Locale;
  * Tela principal do Super MiMo — nova identidade Blue Dark.
  * Mascote flutuando livre, saudacao dinamica, pilula de status,
  * O Pulso (cards), Quick Actions e conversa embutida.
+ * Voz oficial do MiMo na nuvem, com reserva automatica do Google.
  */
 public class MainActivity extends AppCompatActivity {
 
     private MemoryStore store;
     private MiMoApi api;
+    private MiMoVoiceApi voiceApi;
     private ChatAdapter adapter;
     private RecyclerView chatList;
     private EditText edtMessage;
@@ -43,6 +48,7 @@ public class MainActivity extends AppCompatActivity {
     private View viewStatusDot;
     private ImageButton btnSound;
     private TextToSpeech tts;
+    private MediaPlayer mediaPlayer;
     private boolean ttsReady = false;
     private boolean waiting = false;
 
@@ -55,6 +61,7 @@ public class MainActivity extends AppCompatActivity {
 
         store = new MemoryStore(this);
         api = new MiMoApi();
+        voiceApi = new MiMoVoiceApi();
 
         chatList = findViewById(R.id.chatList);
         edtMessage = findViewById(R.id.edtMessage);
@@ -104,7 +111,7 @@ public class MainActivity extends AppCompatActivity {
             store.saveChat(adapter.getMessages());
         }
 
-        // ---------- Voz (resposta falada) ----------
+        // ---------- Voz local (reserva) ----------
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -123,8 +130,8 @@ public class MainActivity extends AppCompatActivity {
             boolean newState = !store.isSoundOn();
             store.setSoundOn(newState);
             updateSoundIcon();
-            if (!newState && ttsReady) {
-                tts.stop();
+            if (!newState) {
+                stopSpeaking();
             }
             Toast.makeText(this,
                     newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
@@ -373,8 +380,81 @@ public class MainActivity extends AppCompatActivity {
 
     // ---------- Resposta falada ----------
     private void speak(String text) {
-        if (store.isSoundOn() && ttsReady && tts != null) {
+        if (!store.isSoundOn()) {
+            return;
+        }
+
+        // Corta textos muito grandes para a fala (evita demora)
+        String toSpeak = text;
+        if (toSpeak.length() > 900) {
+            toSpeak = toSpeak.substring(0, 900);
+        }
+
+        String mode = store.getVoiceMode();
+        if ("mimo".equals(mode) && isOnline() && store.hasApiKey()) {
+            speakWithMiMoVoice(toSpeak);
+        } else {
+            speakWithGoogle(toSpeak);
+        }
+    }
+
+    private void speakWithMiMoVoice(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        voiceApi.synthesize(store.getApiKey(), clean, new MiMoVoiceApi.VoiceListener() {
+            @Override
+            public void onSuccess(byte[] audioBytes) {
+                runOnUiThread(() -> playAudioBytes(audioBytes));
+            }
+
+            @Override
+            public void onError(String error) {
+                // Reserva automatica: se a voz do MiMo falhar, usa a do Google
+                runOnUiThread(() -> speakWithGoogle(text));
+            }
+        });
+    }
+
+    private void playAudioBytes(byte[] audioBytes) {
+        try {
+            stopSpeaking();
+
+            File temp = new File(getCacheDir(), "mimo_voice.wav");
+            FileOutputStream fos = new FileOutputStream(temp);
+            fos.write(audioBytes);
+            fos.close();
+
+            mediaPlayer = new MediaPlayer();
+            mediaPlayer.setDataSource(temp.getAbsolutePath());
+            mediaPlayer.prepare();
+            mediaPlayer.start();
+            mediaPlayer.setOnCompletionListener(mp -> stopSpeaking());
+        } catch (Exception e) {
+            speakWithGoogle("Não consegui tocar o áudio agora, pode me perguntar de novo?");
+        }
+    }
+
+    private void speakWithGoogle(String text) {
+        if (ttsReady && tts != null) {
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
+        }
+    }
+
+    private void stopSpeaking() {
+        try {
+            if (mediaPlayer != null) {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.stop();
+                }
+                mediaPlayer.release();
+                mediaPlayer = null;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (tts != null) {
+                tts.stop();
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -431,8 +511,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        stopSpeaking();
         if (tts != null) {
-            tts.stop();
             tts.shutdown();
         }
         super.onDestroy();
