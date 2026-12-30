@@ -16,6 +16,26 @@ jobs:
       - name: Baixar o codigo
         uses: actions/checkout@v4
 
+      - name: Preparar avatar do Mimo
+        run: |
+          if [ -f "mimo_avatar.png" ]; then
+            rm -f app/src/main/res/drawable/ic_mascot.xml
+            cp mimo_avatar.png app/src/main/res/drawable/ic_mascot.png
+            echo "Avatar PNG do Mimo aplicado com sucesso!"
+          elif [ -f "mimo_avatar.jpg" ]; then
+            rm -f app/src/main/res/drawable/ic_mascot.xml
+            cp mimo_avatar.jpg app/src/main/res/drawable/ic_mascot.jpg
+            echo "Avatar JPG do Mimo aplicado com sucesso!"
+          else
+            echo "Avatar nao encontrado na raiz — usando mascote vetorial."
+          fi
+
+      - name: Guardar assinatura do app (para atualizar por cima)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: super-mimo-debug-keystore-v1
+
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
