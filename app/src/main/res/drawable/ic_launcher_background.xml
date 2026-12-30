@@ -5,14 +5,15 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Fundo branco limpo -->
+    <!-- Fundo azul-noite -->
     <path
         android:pathData="M0,0 h108 v108 h-108 z"
-        android:fillColor="#FFFFFF" />
+        android:fillColor="#0A0F1E" />
 
-    <!-- Circulo suave laranja ao fundo -->
+    <!-- Degrade radial suave ciano ao centro -->
     <path
-        android:pathData="M54,54 m-40,0 a40,40 0 1,1 80,0 a40,40 0 1,1 -80,0"
-        android:fillColor="#FFF3EA" />
+        android:pathData="M54,54 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.08" />
 
 </vector>
