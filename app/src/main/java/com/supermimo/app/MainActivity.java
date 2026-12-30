@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
+import android.view.animation.AnimationSet;
 import android.view.animation.ScaleAnimation;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -25,7 +26,7 @@ import java.util.Locale;
 
 /**
  * Tela principal do Super MiMo — nova identidade Blue Dark.
- * Saudacao dinamica, mascote com halo pulsante, pilula de status,
+ * Mascote flutuando livre, saudacao dinamica, pilula de status,
  * O Pulso (cards), Quick Actions e conversa embutida.
  */
 public class MainActivity extends AppCompatActivity {
@@ -39,7 +40,6 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtGreeting;
     private TextView txtSubtitle;
     private TextView txtStatusPill;
-    private View viewHalo;
     private View viewStatusDot;
     private ImageButton btnSound;
     private TextToSpeech tts;
@@ -62,7 +62,6 @@ public class MainActivity extends AppCompatActivity {
         txtGreeting = findViewById(R.id.txtGreeting);
         txtSubtitle = findViewById(R.id.txtSubtitle);
         txtStatusPill = findViewById(R.id.txtStatusPill);
-        viewHalo = findViewById(R.id.viewHalo);
         viewStatusDot = findViewById(R.id.viewStatusDot);
         btnSound = findViewById(R.id.btnSound);
         ImageButton btnSettings = findViewById(R.id.btnSettings);
@@ -85,8 +84,8 @@ public class MainActivity extends AppCompatActivity {
         // ---------- Saudacao dinamica ----------
         updateGreeting();
 
-        // ---------- Halo pulsante (respiracao do mascote) ----------
-        startHaloPulse();
+        // ---------- Mascote com respiracao suave ----------
+        startMascotPulse();
 
         // ---------- Pilula de status ----------
         updateStatusPill();
@@ -193,6 +192,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         updateStatusPill();
         updateSoundIcon();
+        updateGreeting();
     }
 
     // ---------- Saudacao dinamica ----------
@@ -209,8 +209,10 @@ public class MainActivity extends AppCompatActivity {
         String name = extractName();
         if (name.isEmpty()) {
             txtGreeting.setText(greeting + " 👋");
+            txtSubtitle.setText("Como posso ajudar você hoje?");
         } else {
             txtGreeting.setText(greeting + ", " + name);
+            txtSubtitle.setText("Como posso ajudar você, " + name + "?");
         }
     }
 
@@ -242,193 +244,19 @@ public class MainActivity extends AppCompatActivity {
         return "";
     }
 
-    // ---------- Halo pulsante ----------
-    private void startHaloPulse() {
+    // ---------- Mascote com respiracao suave ----------
+    private void startMascotPulse() {
+        View mascot = findViewById(R.id.imgMascot);
+        AnimationSet set = new AnimationSet(true);
+
         ScaleAnimation scale = new ScaleAnimation(
-                1.0f, 1.06f, 1.0f, 1.06f,
+                1.0f, 1.05f, 1.0f, 1.05f,
                 Animation.RELATIVE_TO_SELF, 0.5f,
                 Animation.RELATIVE_TO_SELF, 0.5f);
         scale.setDuration(1800);
         scale.setRepeatMode(Animation.REVERSE);
         scale.setRepeatCount(Animation.INFINITE);
 
-        AlphaAnimation alpha = new AlphaAnimation(0.75f, 1.0f);
+        AlphaAnimation alpha = new AlphaAnimation(0.92f, 1.0f);
         alpha.setDuration(1800);
-        alpha.setRepeatMode(Animation.REVERSE);
-        alpha.setRepeatCount(Animation.INFINITE);
-
-        viewHalo.startAnimation(scale);
-        viewHalo.startAnimation(alpha);
-    }
-
-    // ---------- Pilula de status ----------
-    private void updateStatusPill() {
-        boolean online = isOnline();
-        if (online) {
-            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_green);
-            txtStatusPill.setText("Mimo • Conectado ao smartphone");
-        } else {
-            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_gray);
-            txtStatusPill.setText("Mimo • Sem internet • Funções locais");
-        }
-    }
-
-    private boolean isOnline() {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
-                    getSystemService(CONNECTIVITY_SERVICE);
-            android.net.NetworkInfo net = cm.getActiveNetworkInfo();
-            return net != null && net.isConnected();
-        } catch (Exception e) {
-            return true;
-        }
-    }
-
-    // ---------- Envio de mensagem ----------
-    private void sendMessage() {
-        String text = edtMessage.getText().toString().trim();
-        if (text.isEmpty() || waiting) {
-            return;
-        }
-
-        if (!store.hasApiKey()) {
-            Toast.makeText(this,
-                    "Configure sua chave da API nos Ajustes ⚙️",
-                    Toast.LENGTH_LONG).show();
-            startActivity(new Intent(this, SettingsActivity.class));
-            return;
-        }
-
-        edtMessage.setText("");
-        adapter.addMessage(new MemoryStore.ChatMessage("user", text));
-        store.saveChat(adapter.getMessages());
-        scrollToBottom();
-
-        waiting = true;
-        txtTyping.setVisibility(View.VISIBLE);
-        txtSubtitle.setText("Pensando... 💭");
-
-        api.sendMessage(store.getApiKey(), buildSystemPrompt(),
-                adapter.getMessages(), new MiMoApi.Listener() {
-                    @Override
-                    public void onSuccess(String answer) {
-                        runOnUiThread(() -> {
-                            waiting = false;
-                            txtTyping.setVisibility(View.GONE);
-                            txtSubtitle.setText("Como posso ajudar com o seu smartphone hoje?");
-                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
-                            store.saveChat(adapter.getMessages());
-                            scrollToBottom();
-                            speak(answer);
-                        });
-                    }
-
-                    @Override
-                    public void onError(String error) {
-                        runOnUiThread(() -> {
-                            waiting = false;
-                            txtTyping.setVisibility(View.GONE);
-                            txtSubtitle.setText("Como posso ajudar com o seu smartphone hoje?");
-                            adapter.addMessage(new MemoryStore.ChatMessage("assistant",
-                                    "⚠️ " + error));
-                            scrollToBottom();
-                        });
-                    }
-                });
-    }
-
-    private void sendQuickPrompt(String prompt) {
-        edtMessage.setText(prompt);
-        sendMessage();
-    }
-
-    // ---------- Personalidade: o carinhoso Mimo ----------
-    private String buildSystemPrompt() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Seu nome e Mimo (carinhosamente). Voce e o assistente pessoal do app Super MiMo, ")
-          .append("criado para ser prestativo, elegante, direto e caloroso — no melhor estilo da Xiaomi. ")
-          .append("Responda sempre em portugues do Brasil, de forma clara e objetiva, com simpatia e naturalidade. ")
-          .append("Use seu proprio nome 'Mimo' ao se referir a si mesmo. ")
-          .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
-          .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
-
-        String profile = store.getProfile();
-        if (!profile.isEmpty()) {
-            sb.append("\n\nSobre o usuario (siga sempre): ").append(profile);
-        }
-
-        String memory = store.getMemory();
-        if (!memory.isEmpty()) {
-            sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
-        }
-
-        return sb.toString();
-    }
-
-    // ---------- Resposta falada ----------
-    private void speak(String text) {
-        if (store.isSoundOn() && ttsReady && tts != null) {
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
-        }
-    }
-
-    private void updateSoundIcon() {
-        if (store.isSoundOn()) {
-            btnSound.setImageResource(R.drawable.ic_sound_on);
-            btnSound.setAlpha(1.0f);
-        } else {
-            btnSound.setImageResource(R.drawable.ic_sound_off);
-            btnSound.setAlpha(0.6f);
-        }
-    }
-
-    // ---------- Entrada por voz ----------
-    private void startVoiceInput() {
-        try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Mimo");
-            speechLauncher.launch(intent);
-        } catch (Exception e) {
-            Toast.makeText(this,
-                    "Reconhecimento de voz não disponível neste aparelho.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    // ---------- Resumo do historico ----------
-    private void openHistorySummary() {
-        int count = adapter.getMessages().size();
-        if (count == 0) {
-            Toast.makeText(this, "Nenhuma conversa ainda — vamos começar? 💬", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String last = adapter.getMessages().get(count - 1).text;
-        if (last.length() > 80) {
-            last = last.substring(0, 80) + "...";
-        }
-        Toast.makeText(this,
-                "🕘 Você tem " + count + " mensagens salvas.\nÚltima: \"" + last + "\"\n\nA linha do tempo completa chega no próximo pacote!",
-                Toast.LENGTH_LONG).show();
-    }
-
-    private void scrollToBottom() {
-        chatList.post(() -> {
-            int count = adapter.getItemCount();
-            if (count > 0) {
-                chatList.scrollToPosition(count - 1);
-            }
-        });
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-        }
-        super.onDestroy();
-    }
-}
+        alpha.setRepeatMode(Server is busy. Wait a minute or two and try again.
