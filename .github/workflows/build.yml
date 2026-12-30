@@ -16,18 +16,23 @@ jobs:
       - name: Baixar o codigo
         uses: actions/checkout@v4
 
-      - name: Preparar avatar do Mimo
+      - name: Preparar imagens do Mimo
         run: |
-          if [ -f "mimo_avatar.png" ]; then
+          if [ -f "mimo_robot.png" ] && [ -f "app/src/main/res/drawable/ic_launcher_foreground_img.xml" ]; then
+            cp mimo_robot.png app/src/main/res/drawable/mimo_robot.png
+            cp app/src/main/res/drawable/ic_launcher_foreground_img.xml app/src/main/res/drawable/ic_launcher_foreground.xml
+            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
+            rm -f app/src/main/res/drawable/ic_mascot.xml
+            cp mimo_robot.png app/src/main/res/drawable/ic_mascot.png
+            echo "Robo PNG (sem fundo) aplicado ao icone e ao avatar!"
+          elif [ -f "mimo_avatar.png" ]; then
+            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
             rm -f app/src/main/res/drawable/ic_mascot.xml
             cp mimo_avatar.png app/src/main/res/drawable/ic_mascot.png
-            echo "Avatar PNG do Mimo aplicado com sucesso!"
-          elif [ -f "mimo_avatar.jpg" ]; then
-            rm -f app/src/main/res/drawable/ic_mascot.xml
-            cp mimo_avatar.jpg app/src/main/res/drawable/ic_mascot.jpg
-            echo "Avatar JPG do Mimo aplicado com sucesso!"
+            echo "Avatar PNG aplicado; icone segue vetorial."
           else
-            echo "Avatar nao encontrado na raiz — usando mascote vetorial."
+            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
+            echo "Nenhum PNG encontrado — mascote e icone vetoriais."
           fi
 
       - name: Guardar assinatura do app (para atualizar por cima)
