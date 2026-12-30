@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="170dp"
+    android:height="170dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Brilho ciano de fundo -->
+    <path
+        android:pathData="M100,105 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.10" />
+
+    <!-- Antenas -->
+    <path
+        android:pathData="M78,38 L86,58"
+        android:strokeColor="#3A4A63"
+        android:strokeWidth="7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M122,38 L114,58"
+        android:strokeColor="#3A4A63"
+        android:strokeWidth="7"
+        android:strokeLineCap="round" />
+
+    <!-- Pontas luminosas das antenas -->
+    <path
+        android:pathData="M78,32 m-9,0 a9,9 0 1,1 18,0 a9,9 0 1,1 -18,0"
+        android:fillColor="#00C2FF" />
+    <path
+        android:pathData="M122,32 m-9,0 a9,9 0 1,1 18,0 a9,9 0 1,1 -18,0"
+        android:fillColor="#00C2FF" />
+    <path
+        android:pathData="M78,32 m-14,0 a14,14 0 1,1 28,0 a14,14 0 1,1 -28,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.25" />
+    <path
+        android:pathData="M122,32 m-14,0 a14,14 0 1,1 28,0 a14,14 0 1,1 -28,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.25" />
+
+    <!-- Capuz/cabeca do robo (azul-marinho) -->
+    <path
+        android:pathData="M52,52 h96 a26,26 0 0,1 26,26 v36 a30,30 0 0,1 -30,30 h-88 a30,30 0 0,1 -30,-30 v-36 a26,26 0 0,1 26,-26 z"
+        android:fillColor="#243349" />
+
+    <!-- Reflexo do capuz -->
+    <path
+        android:pathData="M62,60 h58 a16,16 0 0,1 14,8 h-62 a10,10 0 0,0 -10,10 v8 a20,20 0 0,1 -10,-12 a16,16 0 0,1 10,-14 z"
+        android:fillColor="#33455F" />
+
+    <!-- Visor (rosto escuro) -->
+    <path
+        android:pathData="M58,68 h84 a18,18 0 0,1 18,18 v22 a22,22 0 0,1 -22,22 h-76 a22,22 0 0,1 -22,-22 v-22 a18,18 0 0,1 18,-18 z"
+        android:fillColor="#0B1220" />
+
+    <!-- Olhos ciano com brilho -->
+    <path
+        android:pathData="M82,97 m-11,0 a11,11 0 1,1 22,0 a11,11 0 1,1 -22,0"
+        android:fillColor="#00C2FF" />
+    <path
+        android:pathData="M118,97 m-11,0 a11,11 0 1,1 22,0 a11,11 0 1,1 -22,0"
+        android:fillColor="#00C2FF" />
+    <path
+        android:pathData="M82,97 m-17,0 a17,17 0 1,1 34,0 a17,17 0 1,1 -34,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.30" />
+    <path
+        android:pathData="M118,97 m-17,0 a17,17 0 1,1 34,0 a17,17 0 1,1 -34,0"
+        android:fillColor="#00C2FF"
+        android:fillAlpha="0.30" />
+
+    <!-- Sorriso -->
+    <path
+        android:pathData="M88,120 q12,9 24,0"
+        android:strokeColor="#00C2FF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Pescoco/base -->
+    <path
+        android:pathData="M78,148 h44 a10,10 0 0,1 10,10 v6 h-64 v-6 a10,10 0 0,1 10,-10 z"
+        android:fillColor="#1A2436" />
+
+    <!-- Ombros -->
+    <path
+        android:pathData="M62,164 a38,20 0 0,1 76,0 z"
+        android:fillColor="#243349" />
+
+</vector>
