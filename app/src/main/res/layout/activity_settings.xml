@@ -67,6 +67,60 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- Card: Voz -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_bubble_mimo"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🗣️ Voz do Mimo"
+                android:textColor="@color/texto_claro"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/radioVoice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/radioVoiceMimo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:text="Voz oficial do MiMo (nuvem, mais natural)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/radioVoiceGoogle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:text="Voz do Google (português, local)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="A voz oficial é gratuita por tempo limitado e usa a internet. Se ela falhar, o Mimo usa a do Google automaticamente."
+                android:textColor="@color/texto_suave"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <!-- Card: Perfil -->
         <LinearLayout
             android:layout_width="match_parent"
