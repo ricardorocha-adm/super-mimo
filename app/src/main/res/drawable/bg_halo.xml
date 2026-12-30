@@ -2,11 +2,10 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="oval">
 
-    <solid android:color="#00C2FF" android:alpha="0.10" />
+    <solid android:color="#1A00C2FF" />
 
     <stroke
         android:width="2dp"
-        android:color="#00C2FF"
-        android:alpha="0.55" />
+        android:color="#8C00C2FF" />
 
 </shape>
