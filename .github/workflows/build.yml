@@ -18,38 +18,52 @@ jobs:
 
       - name: Preparar imagens do Mimo
         run: |
-          if [ -f "mimo_robot.png" ] && [ -f "app/src/main/res/drawable/ic_launcher_foreground_img.xml" ]; then
-            rm -f app/src/main/res/drawable/mimo_robot.png
-            rm -f app/src/main/res/drawable/ic_mascot.png
-            cp mimo_robot.png app/src/main/res/drawable/mimo_robot.png
-            cp app/src/main/res/drawable/ic_launcher_foreground_img.xml app/src/main/res/drawable/ic_launcher_foreground.xml
-            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
-            rm -f app/src/main/res/drawable/ic_mascot.xml
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq imagemagick libheif-examples || true
+
+          # 1) Robo de dentro do app — MANTIDO, sem nenhuma alteracao
+          if [ -f "mimo_robot.png" ]; then
+            rm -f app/src/main/res/drawable/ic_mascot.png app/src/main/res/drawable/ic_mascot.xml
             cp mimo_robot.png app/src/main/res/drawable/ic_mascot.png
-            echo "Robo PNG aplicado ao icone e ao avatar!"
+            rm -f app/src/main/res/drawable/mimo_robot.png
+            cp mimo_robot.png app/src/main/res/drawable/mimo_robot.png
+            echo "Robo de dentro do app mantido (sem alteracao)."
           elif [ -f "mimo_avatar.png" ]; then
-            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
             rm -f app/src/main/res/drawable/ic_mascot.xml
             cp mimo_avatar.png app/src/main/res/drawable/ic_mascot.png
-            echo "Avatar PNG aplicado; icone segue vetorial."
-          else
+            echo "Avatar de dentro do app mantido."
+          fi
+
+          # 2) Icone do app — imagem nova do Ricardo, com respiro elegante
+          if [ -f "icone_super_mimo.png" ] && [ -f "app/src/main/res/drawable/ic_launcher_foreground_img.xml" ]; then
+            rm -f app/src/main/res/drawable/icone_super_mimo.png
+            if convert icone_super_mimo.png app/src/main/res/drawable/icone_super_mimo.png 2>/dev/null; then
+              echo "Icone convertido para PNG verdadeiro!"
+            else
+              cp icone_super_mimo.png app/src/main/res/drawable/icone_super_mimo.png
+              echo "Icone copiado no formato original."
+            fi
+            cp app/src/main/res/drawable/ic_launcher_foreground_img.xml app/src/main/res/drawable/ic_launcher_foreground.xml
             rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
-            echo "Nenhum PNG encontrado — mascote e icone vetoriais."
+            echo "Icone novo do Ricardo aplicado, com respiro!"
+          else
+            echo "Icone novo nao encontrado — mantendo o icone atual."
           fi
 
       - name: Criar icone pronto para o HyperOS
         continue-on-error: true
         run: |
-          if [ -f "mimo_robot.png" ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq imagemagick libheif-examples
+          if [ -f "icone_super_mimo.png" ]; then
+            convert icone_super_mimo.png -resize 512x512 -gravity center -background "#0A0F1E" -extent 512x512 icone_super_mimo_pronto.png
+            echo "Icone pronto criado (a imagem do Ricardo, pronta para aplicar)!"
+          elif [ -f "mimo_robot.png" ]; then
             convert -size 512x512 xc:"#0A0F1E" \
-              $$ -size 330x330 xc:none -fill "rgba(0,194,255,0.16)" -draw "circle 165,165 165,25" $$ -gravity center -composite \
-              $$ mimo_robot.png -resize 290x290 $$ -gravity center -composite \
-              icone_super_mimo.png
-            echo "Icone pronto criado!"
+              $$ -size 350x350 xc:none -fill "rgba(0,194,255,0.16)" -draw "circle 175,175 175,25" $$ -gravity center -composite \
+              $$ mimo_robot.png -resize 300x300 $$ -gravity center -composite \
+              icone_super_mimo_pronto.png
+            echo "Icone pronto criado (a partir do robo)!"
           else
-            echo "mimo_robot.png nao encontrado — icone pronto nao criado."
+            echo "Nenhuma imagem encontrada — icone pronto nao criado."
           fi
 
       - name: Incrementar versao (limpa cache do launcher)
@@ -90,5 +104,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: icone-super-mimo
-          path: icone_super_mimo.png
+          path: icone_super_mimo_pronto.png
           if-no-files-found: ignore
