@@ -34,18 +34,17 @@ jobs:
             echo "Avatar de dentro do app mantido."
           fi
 
-          # 2) Icone do app — imagem nova do Ricardo, com respiro elegante
+          # 2) Icone do app — imagem nova do Ricardo, com respiro (se servir)
           if [ -f "icone_super_mimo.png" ] && [ -f "app/src/main/res/drawable/ic_launcher_foreground_img.xml" ]; then
             rm -f app/src/main/res/drawable/icone_super_mimo.png
-            if convert icone_super_mimo.png app/src/main/res/drawable/icone_super_mimo.png 2>/dev/null; then
-              echo "Icone convertido para PNG verdadeiro!"
+            if convert icone_super_mimo.png -resize 512x512 "png32:app/src/main/res/drawable/icone_super_mimo.png" 2>/dev/null; then
+              cp app/src/main/res/drawable/ic_launcher_foreground_img.xml app/src/main/res/drawable/ic_launcher_foreground.xml
+              rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
+              echo "Icone novo do Ricardo aplicado, com respiro e em PNG verdadeiro!"
             else
-              cp icone_super_mimo.png app/src/main/res/drawable/icone_super_mimo.png
-              echo "Icone copiado no formato original."
+              echo "Icone novo em formato nao compativel — mantendo o icone atual (o app constroi normalmente)."
+              rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
             fi
-            cp app/src/main/res/drawable/ic_launcher_foreground_img.xml app/src/main/res/drawable/ic_launcher_foreground.xml
-            rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
-            echo "Icone novo do Ricardo aplicado, com respiro!"
           else
             echo "Icone novo nao encontrado — mantendo o icone atual."
           fi
