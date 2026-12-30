@@ -67,26 +67,14 @@
             android:paddingEnd="20dp"
             android:paddingBottom="12dp">
 
-            <!-- Halo + mascote -->
-            <FrameLayout
-                android:layout_width="210dp"
-                android:layout_height="210dp"
-                android:layout_marginTop="14dp">
-
-                <View
-                    android:id="@+id/viewHalo"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_halo" />
-
-                <ImageView
-                    android:id="@+id/imgMascot"
-                    android:layout_width="170dp"
-                    android:layout_height="170dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="Mimo"
-                    android:src="@drawable/ic_mascot" />
-            </FrameLayout>
+            <!-- Mascote (flutuando livre, sem circulo) -->
+            <ImageView
+                android:id="@+id/imgMascot"
+                android:layout_width="200dp"
+                android:layout_height="200dp"
+                android:layout_marginTop="18dp"
+                android:contentDescription="Mimo"
+                android:src="@drawable/ic_mascot" />
 
             <!-- Saudacao -->
             <TextView
@@ -94,7 +82,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Olá, Ricardo"
+                android:text="Olá"
                 android:textColor="@color/texto_claro"
                 android:textSize="30sp"
                 android:textStyle="bold" />
@@ -106,7 +94,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:gravity="center"
-                android:text="Como posso ajudar com o seu smartphone hoje?"
+                android:text="Como posso ajudar você?"
                 android:textColor="@color/texto_suave"
                 android:textSize="15sp" />
 
@@ -134,7 +122,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="Mimo • Conectado ao smartphone"
+                    android:text="Mimo • Conectado ao Xiaomi 17 Ultra"
                     android:textColor="@color/texto_claro"
                     android:textSize="13sp" />
             </LinearLayout>
