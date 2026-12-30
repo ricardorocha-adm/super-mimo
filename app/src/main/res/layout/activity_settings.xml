@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
+    android:background="@color/bg_dark"
     android:fitsSystemWindows="true">
 
     <LinearLayout
@@ -16,110 +16,134 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Ajustes"
-            android:textColor="@color/mimo_black"
-            android:textSize="26sp"
+            android:textColor="@color/texto_claro"
+            android:textSize="28sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="20dp"
-            android:text="Deixe o Super MiMo do seu jeito"
-            android:textColor="@color/mimo_gray"
+            android:layout_marginBottom="24dp"
+            android:text="Deixe o Mimo do seu jeito"
+            android:textColor="@color/texto_suave"
             android:textSize="14sp" />
 
-        <!-- Chave da API -->
-        <TextView
+        <!-- Card: Chave da API -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Chave da API MiMo"
-            android:textColor="@color/mimo_black"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_bubble_mimo"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-        <EditText
-            android:id="@+id/edtApiKey"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_input"
-            android:hint="sk-cole-sua-chave-aqui"
-            android:inputType="textPassword"
-            android:padding="12dp"
-            android:textColor="@color/mimo_black"
-            android:textColorHint="@color/mimo_gray"
-            android:textSize="15sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔑 Chave da API MiMo"
+                android:textColor="@color/texto_claro"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Guardada apenas no seu celular. Nunca sai daqui."
-            android:textColor="@color/mimo_gray"
-            android:textSize="12sp" />
+            <EditText
+                android:id="@+id/edtApiKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input"
+                android:hint="sk-cole-sua-chave-aqui"
+                android:inputType="textPassword"
+                android:padding="14dp"
+                android:textColor="@color/texto_claro"
+                android:textColorHint="@color/texto_suave"
+                android:textSize="15sp" />
 
-        <!-- Perfil -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="Sobre voce"
-            android:textColor="@color/mimo_black"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Guardada apenas no seu celular. Nunca sai daqui."
+                android:textColor="@color/texto_suave"
+                android:textSize="12sp" />
+        </LinearLayout>
 
-        <EditText
-            android:id="@+id/edtProfile"
+        <!-- Card: Perfil -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_input"
-            android:gravity="top"
-            android:hint="Ex: Me chamo Ricardo, prefiro respostas diretas e sem enrolacao..."
-            android:inputType="textMultiLine"
-            android:minLines="3"
-            android:padding="12dp"
-            android:textColor="@color/mimo_black"
-            android:textColorHint="@color/mimo_gray"
-            android:textSize="15sp" />
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_bubble_mimo"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-        <!-- Preferencias -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="Memorias e preferencias"
-            android:textColor="@color/mimo_black"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="👤 Sobre você"
+                android:textColor="@color/texto_claro"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/edtMemory"
+            <EditText
+                android:id="@+id/edtProfile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input"
+                android:gravity="top"
+                android:hint="Ex: Me chamo Ricardo, prefiro respostas diretas e sem enrolação..."
+                android:inputType="textMultiLine"
+                android:minLines="3"
+                android:padding="14dp"
+                android:textColor="@color/texto_claro"
+                android:textColorHint="@color/texto_suave"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Card: Memorias -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_input"
-            android:gravity="top"
-            android:hint="Ex: Gosto de tecnologia, tenho um Xiaomi 17 Ultra, tomo cafe sem acucar..."
-            android:inputType="textMultiLine"
-            android:minLines="4"
-            android:padding="12dp"
-            android:textColor="@color/mimo_black"
-            android:textColorHint="@color/mimo_gray"
-            android:textSize="15sp" />
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_bubble_mimo"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🧠 Memórias e preferências"
+                android:textColor="@color/texto_claro"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edtMemory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input"
+                android:gravity="top"
+                android:hint="Ex: Gosto de tecnologia, tenho um Xiaomi 17 Ultra, tomo café sem açúcar..."
+                android:inputType="textMultiLine"
+                android:minLines="4"
+                android:padding="14dp"
+                android:textColor="@color/texto_claro"
+                android:textColorHint="@color/texto_suave"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <!-- Botao salvar -->
         <Button
             android:id="@+id/btnSave"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:backgroundTint="@color/mimo_orange"
+            android:layout_marginTop="24dp"
+            android:backgroundTint="@color/azul"
             android:padding="14dp"
             android:text="Salvar ajustes"
             android:textAllCaps="false"
-            android:textColor="@color/text_user"
+            android:textColor="#FFFFFF"
             android:textSize="16sp" />
 
         <!-- Status -->
@@ -129,7 +153,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:gravity="center"
-            android:textColor="@color/mimo_orange"
+            android:textColor="@color/ciano"
             android:textSize="14sp" />
 
     </LinearLayout>
