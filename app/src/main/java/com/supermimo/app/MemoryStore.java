@@ -4,24 +4,38 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Guarda tudo no celular: chave da API, perfil, preferencias e conversas.
- * Nada sai do dispositivo.
+ * Guarda tudo no celular, de forma privada:
+ * - chave da API
+ * - perfil do usuario
+ * - memorias de longo prazo
+ * - historico da conversa
+ * - preferencia de som e tipo de voz
  */
 public class MemoryStore {
 
     private static final String PREFS = "super_mimo_prefs";
     private static final String KEY_API = "api_key";
-    private static final String KEY_PROFILE = "profile";
-    private static final String KEY_MEMORY = "memory";
+    private static final String KEY_PROFILE = "user_profile";
+    private static final String KEY_MEMORY = "long_term_memory";
     private static final String KEY_CHAT = "chat_history";
     private static final String KEY_SOUND = "sound_on";
+    private static final String KEY_VOICE = "voice_mode";
+
+    public static class ChatMessage {
+        public String role;   // "user" ou "assistant"
+        public String text;
+
+        public ChatMessage(String role, String text) {
+            this.role = role;
+            this.text = text;
+        }
+    }
 
     private final SharedPreferences prefs;
 
@@ -31,7 +45,7 @@ public class MemoryStore {
 
     // ---------- Chave da API ----------
     public void setApiKey(String key) {
-        prefs.edit().putString(KEY_API, key == null ? "" : key.trim()).apply();
+        prefs.edit().putString(KEY_API, key.trim()).apply();
     }
 
     public String getApiKey() {
@@ -42,24 +56,25 @@ public class MemoryStore {
         return !getApiKey().isEmpty();
     }
 
-    // ---------- Perfil e preferencias ----------
+    // ---------- Perfil do usuario ----------
     public void setProfile(String profile) {
-        prefs.edit().putString(KEY_PROFILE, profile == null ? "" : profile.trim()).apply();
+        prefs.edit().putString(KEY_PROFILE, profile.trim()).apply();
     }
 
     public String getProfile() {
         return prefs.getString(KEY_PROFILE, "");
     }
 
+    // ---------- Memorias de longo prazo ----------
     public void setMemory(String memory) {
-        prefs.edit().putString(KEY_MEMORY, memory == null ? "" : memory.trim()).apply();
+        prefs.edit().putString(KEY_MEMORY, memory.trim()).apply();
     }
 
     public String getMemory() {
         return prefs.getString(KEY_MEMORY, "");
     }
 
-    // ---------- Som (voz ligada/desligada) ----------
+    // ---------- Som ligado/desligado ----------
     public void setSoundOn(boolean on) {
         prefs.edit().putBoolean(KEY_SOUND, on).apply();
     }
@@ -68,51 +83,44 @@ public class MemoryStore {
         return prefs.getBoolean(KEY_SOUND, true);
     }
 
-    // ---------- Historico da conversa ----------
-    public static class ChatMessage {
-        public final String role;   // "user" ou "assistant"
-        public final String text;
-
-        public ChatMessage(String role, String text) {
-            this.role = role;
-            this.text = text;
-        }
+    // ---------- Tipo de voz: "mimo" (oficial, nuvem) ou "google" (local) ----------
+    public void setVoiceMode(String mode) {
+        prefs.edit().putString(KEY_VOICE, mode).apply();
     }
 
+    public String getVoiceMode() {
+        return prefs.getString(KEY_VOICE, "mimo");
+    }
+
+    // ---------- Historico da conversa ----------
     public void saveChat(List<ChatMessage> messages) {
-        JSONArray array = new JSONArray();
-        for (ChatMessage m : messages) {
-            try {
-                JSONObject obj = new JSONObject();
-                obj.put("role", m.role);
-                obj.put("text", m.text);
-                array.put(obj);
-            } catch (JSONException ignored) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (ChatMessage m : messages) {
+                JSONObject o = new JSONObject();
+                o.put("role", m.role);
+                o.put("text", m.text);
+                arr.put(o);
             }
+            prefs.edit().putString(KEY_CHAT, arr.toString()).apply();
+        } catch (Exception ignored) {
         }
-        prefs.edit().putString(KEY_CHAT, array.toString()).apply();
     }
 
     public List<ChatMessage> loadChat() {
         List<ChatMessage> messages = new ArrayList<>();
-        String json = prefs.getString(KEY_CHAT, "");
-        if (json.isEmpty()) {
-            return messages;
-        }
         try {
-            JSONArray array = new JSONArray(json);
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                messages.add(new ChatMessage(
-                        obj.optString("role", "user"),
-                        obj.optString("text", "")));
+            String raw = prefs.getString(KEY_CHAT, "");
+            if (raw.isEmpty()) {
+                return messages;
             }
-        } catch (JSONException ignored) {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                messages.add(new ChatMessage(o.getString("role"), o.getString("text")));
+            }
+        } catch (Exception ignored) {
         }
         return messages;
-    }
-
-    public void clearChat() {
-        prefs.edit().remove(KEY_CHAT).apply();
     }
 }
