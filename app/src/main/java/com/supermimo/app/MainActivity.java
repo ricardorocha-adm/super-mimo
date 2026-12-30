@@ -5,6 +5,9 @@ import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
+import android.view.animation.ScaleAnimation;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -17,10 +20,13 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * Tela principal do Super MiMo: conversa, voz e ajustes.
+ * Tela principal do Super MiMo — nova identidade Blue Dark.
+ * Saudacao dinamica, mascote com halo pulsante, pilula de status,
+ * O Pulso (cards), Quick Actions e conversa embutida.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -30,6 +36,11 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView chatList;
     private EditText edtMessage;
     private TextView txtTyping;
+    private TextView txtGreeting;
+    private TextView txtSubtitle;
+    private TextView txtStatusPill;
+    private View viewHalo;
+    private View viewStatusDot;
     private ImageButton btnSound;
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -48,26 +59,51 @@ public class MainActivity extends AppCompatActivity {
         chatList = findViewById(R.id.chatList);
         edtMessage = findViewById(R.id.edtMessage);
         txtTyping = findViewById(R.id.txtTyping);
+        txtGreeting = findViewById(R.id.txtGreeting);
+        txtSubtitle = findViewById(R.id.txtSubtitle);
+        txtStatusPill = findViewById(R.id.txtStatusPill);
+        viewHalo = findViewById(R.id.viewHalo);
+        viewStatusDot = findViewById(R.id.viewStatusDot);
         btnSound = findViewById(R.id.btnSound);
         ImageButton btnSettings = findViewById(R.id.btnSettings);
         ImageButton btnSend = findViewById(R.id.btnSend);
         ImageButton btnMic = findViewById(R.id.btnMic);
+        ImageButton btnSearch = findViewById(R.id.btnSearch);
+        ImageButton btnCamera = findViewById(R.id.btnCamera);
+        ImageButton btnAttach = findViewById(R.id.btnAttach);
+
+        TextView chipOrganize = findViewById(R.id.chipOrganize);
+        TextView chipApps = findViewById(R.id.chipApps);
+        TextView chipChat = findViewById(R.id.chipChat);
+        TextView chipFiles = findViewById(R.id.chipFiles);
+        TextView btnCheck1 = findViewById(R.id.btnCheck1);
+        TextView tabHome = findViewById(R.id.tabHome);
+        TextView tabAgents = findViewById(R.id.tabAgents);
+        TextView tabHistory = findViewById(R.id.tabHistory);
+        TextView tabSpaces = findViewById(R.id.tabSpaces);
+
+        // ---------- Saudacao dinamica ----------
+        updateGreeting();
+
+        // ---------- Halo pulsante (respiracao do mascote) ----------
+        startHaloPulse();
+
+        // ---------- Pilula de status ----------
+        updateStatusPill();
 
         // ---------- Lista de conversa ----------
         adapter = new ChatAdapter();
         chatList.setLayoutManager(new LinearLayoutManager(this));
         chatList.setAdapter(adapter);
 
-        // Carrega conversa anterior ou da boas-vindas
         adapter.setMessages(store.loadChat());
         if (adapter.getMessages().isEmpty()) {
-            String welcome = "Ola! Eu sou o Super MiMo, seu assistente pessoal. "
-                    + "Para comecar, toque na engrenagem la em cima e cole sua chave da API MiMo. "
-                    + "Depois e so conversar comigo!";
+            String welcome = "Olá, Ricardo! 💙 Eu sou o Mimo, seu assistente pessoal. "
+                    + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
+                    + "Para me deixar do seu jeito, toque na engrenagem lá em cima e me conte sobre você!";
             adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
             store.saveChat(adapter.getMessages());
         }
-        scrollToBottom();
 
         // ---------- Voz (resposta falada) ----------
         tts = new TextToSpeech(this, status -> {
@@ -75,6 +111,10 @@ public class MainActivity extends AppCompatActivity {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
                 ttsReady = (result != TextToSpeech.LANG_MISSING_DATA
                         && result != TextToSpeech.LANG_NOT_SUPPORTED);
+                if (ttsReady) {
+                    tts.setSpeechRate(1.0f);
+                    tts.setPitch(1.0f);
+                }
             }
         });
 
@@ -88,13 +128,45 @@ public class MainActivity extends AppCompatActivity {
                 tts.stop();
             }
             Toast.makeText(this,
-                    newState ? "Voz ativada 🔊" : "Voz desativada 🔇",
+                    newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
                     Toast.LENGTH_SHORT).show();
         });
 
         // ---------- Ajustes ----------
         btnSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
+
+        // ---------- Busca ----------
+        btnSearch.setOnClickListener(v ->
+                Toast.makeText(this, "Busca global chega no próximo pacote 🔍", Toast.LENGTH_SHORT).show());
+
+        // ---------- Camera e anexo ----------
+        btnCamera.setOnClickListener(v ->
+                Toast.makeText(this, "Câmera com visão chega no Pacote 3 📷", Toast.LENGTH_SHORT).show());
+        btnAttach.setOnClickListener(v ->
+                Toast.makeText(this, "Anexos chegam no Pacote 3 📎", Toast.LENGTH_SHORT).show());
+
+        // ---------- Quick Actions ----------
+        chipOrganize.setOnClickListener(v -> sendQuickPrompt(
+                "Organize meu dia: sugira uma priorização inteligente para hoje."));
+        chipApps.setOnClickListener(v -> sendQuickPrompt(
+                "Quais aplicativos você pode me ajudar a usar no meu celular?"));
+        chipChat.setOnClickListener(v -> {
+            edtMessage.requestFocus();
+            Toast.makeText(this, "Pode falar comigo 💬", Toast.LENGTH_SHORT).show();
+        });
+        chipFiles.setOnClickListener(v -> sendQuickPrompt(
+                "Como você pode me ajudar a encontrar arquivos no celular?"));
+        btnCheck1.setOnClickListener(v -> sendQuickPrompt(
+                "Me dê um resumo do que conversamos e do que tenho pendente."));
+
+        // ---------- Barra inferior ----------
+        tabHome.setOnClickListener(v -> { /* ja estamos no inicio */ });
+        tabAgents.setOnClickListener(v ->
+                Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show());
+        tabHistory.setOnClickListener(v -> openHistorySummary());
+        tabSpaces.setOnClickListener(v ->
+                Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
 
         // ---------- Enviar mensagem ----------
         btnSend.setOnClickListener(v -> sendMessage());
@@ -114,6 +186,102 @@ public class MainActivity extends AppCompatActivity {
                 });
 
         btnMic.setOnClickListener(v -> startVoiceInput());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateStatusPill();
+        updateSoundIcon();
+    }
+
+    // ---------- Saudacao dinamica ----------
+    private void updateGreeting() {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String greeting;
+        if (hour >= 5 && hour < 12) {
+            greeting = "Bom dia";
+        } else if (hour >= 12 && hour < 18) {
+            greeting = "Boa tarde";
+        } else {
+            greeting = "Boa noite";
+        }
+        String name = extractName();
+        if (name.isEmpty()) {
+            txtGreeting.setText(greeting + " 👋");
+        } else {
+            txtGreeting.setText(greeting + ", " + name);
+        }
+    }
+
+    private String extractName() {
+        String profile = store.getProfile();
+        if (profile.isEmpty()) {
+            return "";
+        }
+        try {
+            String lower = profile.toLowerCase();
+            int idx = lower.indexOf("me chamo ");
+            if (idx >= 0) {
+                String rest = profile.substring(idx + 9).trim();
+                StringBuilder name = new StringBuilder();
+                for (char c : rest.toCharArray()) {
+                    if (Character.isLetter(c) || c == 'ã' || c == 'é' || c == 'í' || c == 'ó' || c == 'ú' || c == 'â' || c == 'ê' || c == 'ô') {
+                        name.append(c);
+                    } else {
+                        break;
+                    }
+                }
+                if (name.length() > 0) {
+                    String n = name.toString();
+                    return n.substring(0, 1).toUpperCase() + n.substring(1);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    // ---------- Halo pulsante ----------
+    private void startHaloPulse() {
+        ScaleAnimation scale = new ScaleAnimation(
+                1.0f, 1.06f, 1.0f, 1.06f,
+                Animation.RELATIVE_TO_SELF, 0.5f,
+                Animation.RELATIVE_TO_SELF, 0.5f);
+        scale.setDuration(1800);
+        scale.setRepeatMode(Animation.REVERSE);
+        scale.setRepeatCount(Animation.INFINITE);
+
+        AlphaAnimation alpha = new AlphaAnimation(0.75f, 1.0f);
+        alpha.setDuration(1800);
+        alpha.setRepeatMode(Animation.REVERSE);
+        alpha.setRepeatCount(Animation.INFINITE);
+
+        viewHalo.startAnimation(scale);
+        viewHalo.startAnimation(alpha);
+    }
+
+    // ---------- Pilula de status ----------
+    private void updateStatusPill() {
+        boolean online = isOnline();
+        if (online) {
+            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_green);
+            txtStatusPill.setText("Mimo • Conectado ao smartphone");
+        } else {
+            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_gray);
+            txtStatusPill.setText("Mimo • Sem internet • Funções locais");
+        }
+    }
+
+    private boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo net = cm.getActiveNetworkInfo();
+            return net != null && net.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     // ---------- Envio de mensagem ----------
@@ -138,6 +306,7 @@ public class MainActivity extends AppCompatActivity {
 
         waiting = true;
         txtTyping.setVisibility(View.VISIBLE);
+        txtSubtitle.setText("Pensando... 💭");
 
         api.sendMessage(store.getApiKey(), buildSystemPrompt(),
                 adapter.getMessages(), new MiMoApi.Listener() {
@@ -146,6 +315,7 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             waiting = false;
                             txtTyping.setVisibility(View.GONE);
+                            txtSubtitle.setText("Como posso ajudar com o seu smartphone hoje?");
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
                             store.saveChat(adapter.getMessages());
                             scrollToBottom();
@@ -158,6 +328,7 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             waiting = false;
                             txtTyping.setVisibility(View.GONE);
+                            txtSubtitle.setText("Como posso ajudar com o seu smartphone hoje?");
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant",
                                     "⚠️ " + error));
                             scrollToBottom();
@@ -166,12 +337,18 @@ public class MainActivity extends AppCompatActivity {
                 });
     }
 
-    // ---------- Personalidade + perfil + memorias ----------
+    private void sendQuickPrompt(String prompt) {
+        edtMessage.setText(prompt);
+        sendMessage();
+    }
+
+    // ---------- Personalidade: o carinhoso Mimo ----------
     private String buildSystemPrompt() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Voce e o Super MiMo, um assistente pessoal criado para ser ")
-          .append("prestativo, elegante, direto e caloroso — no melhor estilo da Xiaomi. ")
-          .append("Responda sempre em portugues do Brasil, de forma clara e objetiva. ")
+        sb.append("Seu nome e Mimo (carinhosamente). Voce e o assistente pessoal do app Super MiMo, ")
+          .append("criado para ser prestativo, elegante, direto e caloroso — no melhor estilo da Xiaomi. ")
+          .append("Responda sempre em portugues do Brasil, de forma clara e objetiva, com simpatia e naturalidade. ")
+          .append("Use seu proprio nome 'Mimo' ao se referir a si mesmo. ")
           .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
           .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
 
@@ -197,11 +374,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateSoundIcon() {
         if (store.isSoundOn()) {
-            btnSound.setImageResource(android.R.drawable.ic_lock_silent_mode_off);
+            btnSound.setImageResource(R.drawable.ic_sound_on);
             btnSound.setAlpha(1.0f);
         } else {
-            btnSound.setImageResource(android.R.drawable.ic_lock_silent_mode);
-            btnSound.setAlpha(0.5f);
+            btnSound.setImageResource(R.drawable.ic_sound_off);
+            btnSound.setAlpha(0.6f);
         }
     }
 
@@ -212,13 +389,29 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Super MiMo");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Mimo");
             speechLauncher.launch(intent);
         } catch (Exception e) {
             Toast.makeText(this,
-                    "Reconhecimento de voz nao disponivel neste aparelho.",
+                    "Reconhecimento de voz não disponível neste aparelho.",
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ---------- Resumo do historico ----------
+    private void openHistorySummary() {
+        int count = adapter.getMessages().size();
+        if (count == 0) {
+            Toast.makeText(this, "Nenhuma conversa ainda — vamos começar? 💬", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String last = adapter.getMessages().get(count - 1).text;
+        if (last.length() > 80) {
+            last = last.substring(0, 80) + "...";
+        }
+        Toast.makeText(this,
+                "🕘 Você tem " + count + " mensagens salvas.\nÚltima: \"" + last + "\"\n\nA linha do tempo completa chega no próximo pacote!",
+                Toast.LENGTH_LONG).show();
     }
 
     private void scrollToBottom() {
