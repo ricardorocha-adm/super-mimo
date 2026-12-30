@@ -259,4 +259,182 @@ public class MainActivity extends AppCompatActivity {
 
         AlphaAnimation alpha = new AlphaAnimation(0.92f, 1.0f);
         alpha.setDuration(1800);
-        alpha.setRepeatMode(Server is busy. Wait a minute or two and try again.
+        alpha.setRepeatMode(Animation.REVERSE);
+        alpha.setRepeatCount(Animation.INFINITE);
+
+        set.addAnimation(scale);
+        set.addAnimation(alpha);
+        mascot.startAnimation(set);
+    }
+
+    // ---------- Pilula de status ----------
+    private void updateStatusPill() {
+        boolean online = isOnline();
+        if (online) {
+            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_green);
+            txtStatusPill.setText("Mimo • Conectado ao Xiaomi 17 Ultra");
+        } else {
+            viewStatusDot.setBackgroundResource(R.drawable.bg_dot_gray);
+            txtStatusPill.setText("Mimo • Sem internet • Funções locais");
+        }
+    }
+
+    private boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo net = cm.getActiveNetworkInfo();
+            return net != null && net.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    // ---------- Envio de mensagem ----------
+    private void sendMessage() {
+        String text = edtMessage.getText().toString().trim();
+        if (text.isEmpty() || waiting) {
+            return;
+        }
+
+        if (!store.hasApiKey()) {
+            Toast.makeText(this,
+                    "Configure sua chave da API nos Ajustes ⚙️",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(this, SettingsActivity.class));
+            return;
+        }
+
+        edtMessage.setText("");
+        adapter.addMessage(new MemoryStore.ChatMessage("user", text));
+        store.saveChat(adapter.getMessages());
+        scrollToBottom();
+
+        waiting = true;
+        txtTyping.setVisibility(View.VISIBLE);
+        txtSubtitle.setText("Pensando... 💭");
+
+        api.sendMessage(store.getApiKey(), buildSystemPrompt(),
+                adapter.getMessages(), new MiMoApi.Listener() {
+                    @Override
+                    public void onSuccess(String answer) {
+                        runOnUiThread(() -> {
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            updateGreeting();
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
+                            store.saveChat(adapter.getMessages());
+                            scrollToBottom();
+                            speak(answer);
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> {
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            updateGreeting();
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant",
+                                    "⚠️ " + error));
+                            scrollToBottom();
+                        });
+                    }
+                });
+    }
+
+    private void sendQuickPrompt(String prompt) {
+        edtMessage.setText(prompt);
+        sendMessage();
+    }
+
+    // ---------- Personalidade: o carinhoso Mimo ----------
+    private String buildSystemPrompt() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Seu nome e Mimo (carinhosamente). Voce e o assistente pessoal do app Super MiMo, ")
+          .append("criado para ser prestativo, elegante, direto e caloroso — no melhor estilo da Xiaomi. ")
+          .append("Responda sempre em portugues do Brasil, de forma clara e objetiva, com simpatia e naturalidade. ")
+          .append("Use seu proprio nome 'Mimo' ao se referir a si mesmo. ")
+          .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
+          .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
+
+        String profile = store.getProfile();
+        if (!profile.isEmpty()) {
+            sb.append("\n\nSobre o usuario (siga sempre): ").append(profile);
+        }
+
+        String memory = store.getMemory();
+        if (!memory.isEmpty()) {
+            sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
+        }
+
+        return sb.toString();
+    }
+
+    // ---------- Resposta falada ----------
+    private void speak(String text) {
+        if (store.isSoundOn() && ttsReady && tts != null) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
+        }
+    }
+
+    private void updateSoundIcon() {
+        if (store.isSoundOn()) {
+            btnSound.setImageResource(R.drawable.ic_sound_on);
+            btnSound.setAlpha(1.0f);
+        } else {
+            btnSound.setImageResource(R.drawable.ic_sound_off);
+            btnSound.setAlpha(0.6f);
+        }
+    }
+
+    // ---------- Entrada por voz ----------
+    private void startVoiceInput() {
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Mimo");
+            speechLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    "Reconhecimento de voz não disponível neste aparelho.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---------- Resumo do historico ----------
+    private void openHistorySummary() {
+        int count = adapter.getMessages().size();
+        if (count == 0) {
+            Toast.makeText(this, "Nenhuma conversa ainda — vamos começar? 💬", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String last = adapter.getMessages().get(count - 1).text;
+        if (last.length() > 80) {
+            last = last.substring(0, 80) + "...";
+        }
+        Toast.makeText(this,
+                "🕘 Você tem " + count + " mensagens salvas.\nÚltima: \"" + last + "\"\n\nA linha do tempo completa chega no próximo pacote!",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void scrollToBottom() {
+        chatList.post(() -> {
+            int count = adapter.getItemCount();
+            if (count > 0) {
+                chatList.scrollToPosition(count - 1);
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+        super.onDestroy();
+    }
+}
