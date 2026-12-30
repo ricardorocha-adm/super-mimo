@@ -5,6 +5,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -15,8 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Monta os baloes de conversa na tela.
- * Suas mensagens: laranja, direita. Mensagens do MiMo: cinza, esquerda.
+ * Monta os baloes de conversa na tela — visual Blue Dark.
+ * Suas mensagens: azul eletrico, direita.
+ * Mensagens do Mimo: grafite azulado com avatar, esquerda.
  */
 public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.MessageHolder> {
 
@@ -55,15 +57,17 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.MessageHolder>
                 (LinearLayout.LayoutParams) holder.txtMessage.getLayoutParams();
 
         if (isUser) {
-            // Sua mensagem: laranja, alinhada a direita
-            params.gravity = Gravity.END;
+            // Sua mensagem: azul eletrico, alinhada a direita, sem avatar
+            holder.imgAvatar.setVisibility(View.GONE);
+            holder.rowMessage.setGravity(Gravity.END);
             holder.txtMessage.setBackgroundResource(R.drawable.bg_bubble_user);
             holder.txtMessage.setTextColor(Color.parseColor("#FFFFFF"));
         } else {
-            // Resposta do MiMo: cinza claro, alinhada a esquerda
-            params.gravity = Gravity.START;
+            // Resposta do Mimo: grafite azulado, com avatar, alinhada a esquerda
+            holder.imgAvatar.setVisibility(View.VISIBLE);
+            holder.rowMessage.setGravity(Gravity.START);
             holder.txtMessage.setBackgroundResource(R.drawable.bg_bubble_mimo);
-            holder.txtMessage.setTextColor(Color.parseColor("#1C1C1E"));
+            holder.txtMessage.setTextColor(Color.parseColor("#EAF2FF"));
         }
         holder.txtMessage.setLayoutParams(params);
     }
@@ -75,10 +79,14 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.MessageHolder>
 
     static class MessageHolder extends RecyclerView.ViewHolder {
         TextView txtMessage;
+        ImageView imgAvatar;
+        LinearLayout rowMessage;
 
         MessageHolder(@NonNull View itemView) {
             super(itemView);
             txtMessage = itemView.findViewById(R.id.txtMessage);
+            imgAvatar = itemView.findViewById(R.id.imgAvatar);
+            rowMessage = itemView.findViewById(R.id.rowMessage);
         }
     }
 }
