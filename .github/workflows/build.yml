@@ -40,6 +40,8 @@ jobs:
       - name: Criar icone pronto para o HyperOS
         run: |
           if [ -f "mimo_robot.png" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
             convert -size 512x512 xc:"#0A0F1E" \
               $$ -size 330x330 xc:none -fill "rgba(0,194,255,0.16)" -draw "circle 165,165 165,25" $$ -gravity center -composite \
               $$ mimo_robot.png -resize 290x290 $$ -gravity center -composite \
