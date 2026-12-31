@@ -36,7 +36,7 @@ import java.util.Locale;
  * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
  * Ciclo completo de foco: apos enviar E apos a resposta do Mimo, o teclado volta sozinho.
  * Voz masculina natural do Google Cloud, com reservas automaticas.
- * Busca global integrada.
+ * Busca global e Linha do tempo integradas.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -180,7 +180,8 @@ public class MainActivity extends AppCompatActivity {
         tabHome.setOnClickListener(v -> { /* ja estamos no inicio */ });
         tabAgents.setOnClickListener(v ->
                 Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show());
-        tabHistory.setOnClickListener(v -> openHistorySummary());
+        tabHistory.setOnClickListener(v ->
+                startActivity(new Intent(this, HistoryActivity.class)));
         tabSpaces.setOnClickListener(v ->
                 Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
 
@@ -578,22 +579,6 @@ public class MainActivity extends AppCompatActivity {
                     "Reconhecimento de voz não disponível neste aparelho.",
                     Toast.LENGTH_LONG).show();
         }
-    }
-
-    // ---------- Resumo do historico ----------
-    private void openHistorySummary() {
-        int count = adapter.getMessages().size();
-        if (count == 0) {
-            Toast.makeText(this, "Nenhuma conversa ainda — vamos começar? 💬", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String last = adapter.getMessages().get(count - 1).text;
-        if (last.length() > 80) {
-            last = last.substring(0, 80) + "...";
-        }
-        Toast.makeText(this,
-                "🕘 Você tem " + count + " mensagens salvas.\nÚltima: \"" + last + "\"\n\nA linha do tempo completa chega no próximo pacote!",
-                Toast.LENGTH_LONG).show();
     }
 
     // ---------- Rolagem automatica para o fim da conversa ----------
