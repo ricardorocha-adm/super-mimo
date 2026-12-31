@@ -11,11 +11,12 @@ import java.util.List;
 
 /**
  * Guarda tudo no celular, de forma privada:
- * - chave da API
+ * - chave da API MiMo
+ * - chave da voz Google Cloud
  * - perfil do usuario
  * - memorias de longo prazo
  * - historico da conversa
- * - preferencia de som, tipo de voz e voz masculina
+ * - preferencias de som e voz
  */
 public class MemoryStore {
 
@@ -28,6 +29,8 @@ public class MemoryStore {
     private static final String KEY_VOICE = "voice_mode";
     private static final String KEY_VOICE_ID = "voice_id";
     private static final String KEY_GOOGLE_MALE = "google_male_voice";
+    private static final String KEY_GCLOUD_KEY = "gcloud_key";
+    private static final String KEY_GCLOUD_VOICE = "gcloud_voice";
 
     public static class ChatMessage {
         public String role;   // "user" ou "assistant"
@@ -45,7 +48,7 @@ public class MemoryStore {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    // ---------- Chave da API ----------
+    // ---------- Chave da API MiMo ----------
     public void setApiKey(String key) {
         prefs.edit().putString(KEY_API, key.trim()).apply();
     }
@@ -56,6 +59,28 @@ public class MemoryStore {
 
     public boolean hasApiKey() {
         return !getApiKey().isEmpty();
+    }
+
+    // ---------- Chave da voz Google Cloud ----------
+    public void setGoogleCloudKey(String key) {
+        prefs.edit().putString(KEY_GCLOUD_KEY, key.trim()).apply();
+    }
+
+    public String getGoogleCloudKey() {
+        return prefs.getString(KEY_GCLOUD_KEY, "");
+    }
+
+    public boolean hasGoogleCloudKey() {
+        return !getGoogleCloudKey().isEmpty();
+    }
+
+    // ---------- Voz masculina do Google Cloud ----------
+    public void setGoogleCloudVoice(String voice) {
+        prefs.edit().putString(KEY_GCLOUD_VOICE, voice).apply();
+    }
+
+    public String getGoogleCloudVoice() {
+        return prefs.getString(KEY_GCLOUD_VOICE, "pt-BR-Neural2-B");
     }
 
     // ---------- Perfil do usuario ----------
@@ -85,16 +110,16 @@ public class MemoryStore {
         return prefs.getBoolean(KEY_SOUND, true);
     }
 
-    // ---------- Tipo de voz: "mimo" (oficial, nuvem) ou "google" (local) ----------
+    // ---------- Tipo de voz: "gcloud" (Google Cloud, masculina), "mimo" ou "google" (local) ----------
     public void setVoiceMode(String mode) {
         prefs.edit().putString(KEY_VOICE, mode).apply();
     }
 
     public String getVoiceMode() {
-        return prefs.getString(KEY_VOICE, "mimo");
+        return prefs.getString(KEY_VOICE, "gcloud");
     }
 
-    // ---------- Voz do MiMo: "Milo" (masculina) ou "Dean" (masculina grave) ----------
+    // ---------- Voz do MiMo: "Milo" ou "Dean" ----------
     public void setVoiceId(String id) {
         prefs.edit().putString(KEY_VOICE_ID, id).apply();
     }
@@ -103,7 +128,7 @@ public class MemoryStore {
         return prefs.getString(KEY_VOICE_ID, "Milo");
     }
 
-    // ---------- Preferir voz masculina do Google ----------
+    // ---------- Preferir voz masculina do Google local ----------
     public void setGoogleMaleVoice(boolean male) {
         prefs.edit().putBoolean(KEY_GOOGLE_MALE, male).apply();
     }
