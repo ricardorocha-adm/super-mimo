@@ -36,6 +36,7 @@ import java.util.Locale;
  * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
  * Ciclo completo de foco: apos enviar E apos a resposta do Mimo, o teclado volta sozinho.
  * Voz masculina natural do Google Cloud, com reservas automaticas.
+ * Busca global integrada.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -151,9 +152,9 @@ public class MainActivity extends AppCompatActivity {
         btnSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        // ---------- Busca ----------
+        // ---------- Busca global ----------
         btnSearch.setOnClickListener(v ->
-                Toast.makeText(this, "Busca global chega no próximo pacote 🔍", Toast.LENGTH_SHORT).show());
+                startActivity(new Intent(this, SearchActivity.class)));
 
         // ---------- Camera e anexo ----------
         btnCamera.setOnClickListener(v ->
