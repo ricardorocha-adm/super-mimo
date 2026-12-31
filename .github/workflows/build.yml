@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -65,23 +65,24 @@ jobs:
             echo "Nenhuma imagem encontrada — icone pronto nao criado."
           fi
 
-      - name: Guardar assinatura do app (para atualizar por cima)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.android
-            ~/.gradle
-          key: super-mimo-assinatura-v2
-          restore-keys: |
-            super-mimo-assinatura-
-            super-mimo-debug-keystore-v1
-
-      - name: Conferir assinatura (gerar se nao existir)
+      - name: Criar assinatura eterna (so na primeira vez)
         run: |
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            echo "Assinatura existente encontrada — atualizacao por cima vai funcionar!"
+          if [ -f "app/supermimo.keystore" ]; then
+            echo "Assinatura eterna ja existe — sera reutilizada!"
           else
-            echo "Primeira vez: o Gradle vai criar a assinatura (guardada no cofre)."
+            echo "Criando a assinatura eterna do Super MiMo..."
+            keytool -genkeypair -v \
+              -keystore app/supermimo.keystore \
+              -alias supermimo \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass supermimo2026 -keypass supermimo2026 \
+              -dname "CN=Super MiMo, OU=Mimo, O=Super MiMo, L=Sao Paulo, S=SP, C=BR"
+            echo "Assinatura eterna criada!"
+            git config user.name "Super MiMo Build"
+            git config user.email "build@supermimo.app"
+            git add app/supermimo.keystore
+            git commit -m "Adiciona assinatura eterna do app"
+            git push
           fi
 
       - name: Incrementar versao (limpa cache do launcher)
