@@ -15,7 +15,7 @@ import java.util.List;
  * - perfil do usuario
  * - memorias de longo prazo
  * - historico da conversa
- * - preferencia de som e tipo de voz
+ * - preferencia de som, tipo de voz e voz masculina
  */
 public class MemoryStore {
 
@@ -26,6 +26,8 @@ public class MemoryStore {
     private static final String KEY_CHAT = "chat_history";
     private static final String KEY_SOUND = "sound_on";
     private static final String KEY_VOICE = "voice_mode";
+    private static final String KEY_VOICE_ID = "voice_id";
+    private static final String KEY_GOOGLE_MALE = "google_male_voice";
 
     public static class ChatMessage {
         public String role;   // "user" ou "assistant"
@@ -90,6 +92,24 @@ public class MemoryStore {
 
     public String getVoiceMode() {
         return prefs.getString(KEY_VOICE, "mimo");
+    }
+
+    // ---------- Voz do MiMo: "Milo" (masculina) ou "Dean" (masculina grave) ----------
+    public void setVoiceId(String id) {
+        prefs.edit().putString(KEY_VOICE_ID, id).apply();
+    }
+
+    public String getVoiceId() {
+        return prefs.getString(KEY_VOICE_ID, "Milo");
+    }
+
+    // ---------- Preferir voz masculina do Google ----------
+    public void setGoogleMaleVoice(boolean male) {
+        prefs.edit().putBoolean(KEY_GOOGLE_MALE, male).apply();
+    }
+
+    public boolean isGoogleMaleVoice() {
+        return prefs.getBoolean(KEY_GOOGLE_MALE, true);
     }
 
     // ---------- Historico da conversa ----------
