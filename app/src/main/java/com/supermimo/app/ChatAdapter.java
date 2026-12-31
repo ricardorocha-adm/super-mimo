@@ -12,14 +12,17 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Conversa do Super MiMo:
- * - Mensagens do usuario: balao discreto alinhado a direita.
- * - Respostas do MiMo: texto direto sobre o fundo escuro, com o robo ao lado.
- * - Formatacao real: **negrito**, listas e titulos — sem asteriscos soltos.
+ * Dialogo do Super MiMo:
+ * - Mensagens do usuario: balao azul escuro a direita, com horario no canto.
+ * - Respostas do MiMo: texto solto sobre o fundo escuro, sem balao, com o
+ *   rosto do robo ao lado. Negrito e listas de verdade, sem asteriscos.
  */
 public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
 
@@ -86,6 +89,9 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
 
         if (getItemViewType(position) == TYPE_USER) {
             holder.txtUser.setText(m.text);
+            if (holder.txtUserTime != null) {
+                holder.txtUserTime.setText(formatTime(m.timestamp));
+            }
             return;
         }
 
@@ -95,6 +101,18 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
                 avatarClick.onClick();
             }
         });
+    }
+
+    private String formatTime(long timestamp) {
+        if (timestamp <= 0) {
+            return "";
+        }
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
+            return fmt.format(new Date(timestamp));
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     // ---------- Formatacao real do texto ----------
@@ -156,12 +174,14 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
 
     static class VH extends RecyclerView.ViewHolder {
         TextView txtUser;
+        TextView txtUserTime;
         TextView txtMimo;
         ImageView avatar;
 
         VH(View v) {
             super(v);
             txtUser = v.findViewById(R.id.txtUserMessage);
+            txtUserTime = v.findViewById(R.id.txtUserTime);
             txtMimo = v.findViewById(R.id.txtMimoMessage);
             avatar = v.findViewById(R.id.imgMimoAvatar);
         }
