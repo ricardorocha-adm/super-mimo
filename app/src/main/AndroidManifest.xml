@@ -3,18 +3,18 @@
 
     <!-- Permissoes -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Super MiMo"
         android:roundIcon="@mipmap/ic_launcher"
+        android:label="Super MiMo"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SuperMiMo">
+        android:theme="@style/Theme.SuperMimo">
 
+        <!-- Tela principal -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -24,8 +24,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Ajustes -->
         <activity
             android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <!-- Busca global -->
+        <activity
+            android:name=".SearchActivity"
             android:exported="false" />
 
     </application>
