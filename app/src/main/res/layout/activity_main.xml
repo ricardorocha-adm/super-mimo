@@ -4,76 +4,32 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:orientation="vertical">
 
-    <!-- Barra do topo (FIXA) -->
+    <!-- ================= TOPO (encolhe ao enviar a 1a mensagem) ================= -->
     <LinearLayout
+        android:id="@+id/topHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp">
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Super MiMo"
-            android:textColor="@color/texto_claro"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btnSearch"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="🔍"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/btnSound"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="🔊"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/btnSettings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="⚙️"
-            android:textSize="18sp" />
-    </LinearLayout>
-
-    <!-- Miolo (única parte que rola) -->
-    <ScrollView
-        android:id="@+id/mainScroll"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:layout_weight="1"
-        android:fadeScrollbars="false"
-        android:scrollbars="vertical">
-
+        <!-- Linha 1: status + busca + perfil -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <!-- Pilula de status -->
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_bubble_mimo"
+                android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="6dp">
+                android:orientation="horizontal">
 
                 <View
                     android:id="@+id/viewStatusDot"
@@ -86,279 +42,367 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="Mimo • Conectado"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="MiMo • Conectado ao Xiaomi 17 Ultra"
                     android:textColor="@color/texto_suave"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- Saudacao -->
+            <ImageView
+                android:id="@+id/btnSearch"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="10dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Buscar"
+                android:padding="2dp"
+                android:src="@drawable/ic_search" />
+
+            <ImageView
+                android:id="@+id/btnSettings"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="12dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Perfil e ajustes"
+                android:padding="2dp"
+                android:src="@drawable/ic_profile" />
+        </LinearLayout>
+
+        <!-- Titulo grande -->
+        <TextView
+            android:id="@+id/txtTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Super MiMo"
+            android:textColor="@color/texto_claro"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <!-- Linha: saudacao + local -->
+        <LinearLayout
+            android:id="@+id/rowGreeting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
             <TextView
                 android:id="@+id/txtGreeting"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Olá 👋"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Boa noite, Ricardo • Carregando..."
+                android:textColor="@color/texto_suave"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/txtWeather"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="—°C"
                 android:textColor="@color/texto_claro"
-                android:textSize="24sp"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- O Pulso: faixa fina -->
+        <LinearLayout
+            android:id="@+id/pulsoStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_bubble_mimo"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="9dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✦ O Pulso do MiMo:"
+                android:textColor="@color/texto_claro"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/txtSubtitle"
-                android:layout_width="match_parent"
+                android:id="@+id/txtPulso"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Como posso ajudar você hoje?"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="tudo em dia por aqui"
                 android:textColor="@color/texto_suave"
-                android:textSize="14sp" />
+                android:textSize="12sp" />
 
-            <!-- O Pulso (card do mascote) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_bubble_mimo"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="14dp">
-
-                <ImageView
-                    android:id="@+id/imgMascot"
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:contentDescription="Robô Mimo"
-                    android:src="@drawable/ic_mascot" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="✨ O Pulso do Mimo"
-                        android:textColor="@color/ciano"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Tudo em dia por aqui, pronto para ajudar!"
-                        android:textColor="@color/texto_claro"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/btnCheck1"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Ver resumo →"
-                        android:textColor="@color/azul"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Acoes rapidas -->
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/chipOrganize"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_bubble_mimo"
-                        android:paddingStart="14dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="8dp"
-                        android:text="🗂 Organizar"
-                        android:textColor="@color/ciano"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/chipApps"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_bubble_mimo"
-                        android:paddingStart="14dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="8dp"
-                        android:text="📱 Apps"
-                        android:textColor="@color/ciano"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/chipChat"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_bubble_mimo"
-                        android:paddingStart="14dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="8dp"
-                        android:text="💬 Conversa"
-                        android:textColor="@color/ciano"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/chipFiles"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_bubble_mimo"
-                        android:paddingStart="14dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="8dp"
-                        android:text="📁 Arquivos"
-                        android:textColor="@color/ciano"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </HorizontalScrollView>
-
-            <!-- Digitando... -->
-            <TextView
-                android:id="@+id/txtTyping"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Mimo está digitando... 💭"
-                android:textColor="@color/ciano"
-                android:textSize="12sp"
-                android:visibility="gone" />
-
-            <!-- Conversa -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/chatList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:nestedScrollingEnabled="false" />
+            <ImageView
+                android:id="@+id/imgMascot"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="Robô Mimo"
+                android:src="@drawable/ic_mascot" />
         </LinearLayout>
-    </ScrollView>
 
-    <!-- Barra de mensagem (FIXA) -->
+        <!-- Atalhos rapidos (carrossel) -->
+        <HorizontalScrollView
+            android:id="@+id/shortcutsRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipOrganize"
+                    style="@style/ChipLine"
+                    android:text="Organizar" />
+
+                <TextView
+                    android:id="@+id/chipApps"
+                    style="@style/ChipLine"
+                    android:text="Apps" />
+
+                <TextView
+                    android:id="@+id/chipChat"
+                    style="@style/ChipLine"
+                    android:text="Conversa" />
+
+                <TextView
+                    android:id="@+id/chipFiles"
+                    style="@style/ChipLine"
+                    android:text="Arquivos" />
+
+                <TextView
+                    android:id="@+id/chipAuto"
+                    style="@style/ChipLine"
+                    android:text="Auto" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- ================= CONVERSA (unica parte que rola) ================= -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/chatList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingStart="18dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:scrollbars="vertical" />
+
+    <!-- "Pensando..." fica AQUI embaixo, colado na caixa de texto -->
+    <TextView
+        android:id="@+id/txtTyping"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="20dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="4dp"
+        android:text="MiMo está pensando… 💭"
+        android:textColor="@color/ciano"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- ================= BARRA DE DIGITACAO (fixa) ================= -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_input"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="4dp">
 
-        <TextView
-            android:id="@+id/btnAttach"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="📎"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/btnCamera"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="📷"
-            android:textSize="18sp" />
+        <ImageView
+            android:id="@+id/btnPlus"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Mais opções"
+            android:padding="4dp"
+            android:src="@drawable/ic_plus" />
 
         <EditText
             android:id="@+id/edtMessage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_input"
-            android:hint="Fale com o Mimo..."
+            android:background="@android:color/transparent"
+            android:hint="Fale com o MiMo ou dê uma tarefa…"
             android:inputType="textCapSentences|textMultiLine"
-            android:maxLines="3"
-            android:padding="12dp"
+            android:maxLines="4"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:textColor="@color/texto_claro"
             android:textColorHint="@color/texto_suave"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btnMic"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="🎤"
-            android:textSize="18sp" />
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Falar"
+            android:padding="4dp"
+            android:src="@drawable/ic_mic" />
 
-        <TextView
+        <ImageView
+            android:id="@+id/btnLive"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="2dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Conversa por voz ao vivo"
+            android:padding="4dp"
+            android:src="@drawable/ic_live" />
+
+        <ImageView
             android:id="@+id/btnSend"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:padding="6dp"
-            android:text="➤"
-            android:textColor="@color/azul"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="4dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Enviar"
+            android:padding="4dp"
+            android:src="@drawable/ic_send" />
     </LinearLayout>
 
-    <!-- Barra inferior (FIXA, sempre visível) -->
+    <!-- ================= MENU INFERIOR (fixo) ================= -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_bubble_mimo"
+        android:background="@drawable/bg_navbar"
         android:orientation="horizontal"
         android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="10dp">
 
-        <TextView
+        <LinearLayout
             android:id="@+id/tabHome"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
             android:gravity="center"
-            android:text="🏠\nInício"
-            android:textColor="@color/ciano"
-            android:textSize="11sp" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:id="@+id/imgHome"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="Início"
+                android:src="@drawable/ic_home" />
+
+            <TextView
+                android:id="@+id/lblHome"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Início"
+                android:textColor="@color/ciano"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/tabAgents"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
             android:gravity="center"
-            android:text="🤖\nAgentes"
-            android:textColor="@color/texto_suave"
-            android:textSize="11sp" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:id="@+id/imgAgents"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="Agentes"
+                android:src="@drawable/ic_agents" />
+
+            <TextView
+                android:id="@+id/lblAgents"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Agentes"
+                android:textColor="@color/texto_suave"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/tabHistory"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
             android:gravity="center"
-            android:text="🕘\nHistórico"
-            android:textColor="@color/texto_suave"
-            android:textSize="11sp" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:id="@+id/imgHistory"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="Histórico"
+                android:src="@drawable/ic_history" />
+
+            <TextView
+                android:id="@+id/lblHistory"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Histórico"
+                android:textColor="@color/texto_suave"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/tabSpaces"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
             android:gravity="center"
-            android:text="🗂\nEspaços"
-            android:textColor="@color/texto_suave"
-            android:textSize="11sp" />
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/imgSpaces"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="Espaços"
+                android:src="@drawable/ic_folder" />
+
+            <TextView
+                android:id="@+id/lblSpaces"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Espaços"
+                android:textColor="@color/texto_suave"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
