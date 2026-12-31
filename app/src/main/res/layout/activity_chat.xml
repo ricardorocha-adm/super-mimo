@@ -6,7 +6,7 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- ================= TOPO MINIMALISTA ================= -->
+    <!-- Topo minimalista -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -25,7 +25,6 @@
             android:contentDescription="Voltar"
             android:src="@drawable/ic_back" />
 
-        <!-- Avatar do MiMo com ponto verde -->
         <FrameLayout
             android:layout_width="40dp"
             android:layout_height="40dp"
@@ -33,7 +32,7 @@
 
             <View
                 android:layout_width="40dp"
-                android:layout_height="40dp"
+                android_height="40dp"
                 android:background="@drawable/bg_avatar_ring" />
 
             <ImageView
@@ -113,7 +112,7 @@
         android:layout_height="1dp"
         android:background="@drawable/bg_divider" />
 
-    <!-- ================= DIALOGO (unica area que rola) ================= -->
+    <!-- Area de dialogo -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chatList"
         android:layout_width="match_parent"
@@ -126,7 +125,7 @@
         android:paddingBottom="10dp"
         android:scrollbars="vertical" />
 
-    <!-- "Pensando..." colado na barra de interacao -->
+    <!-- Aviso de que o MiMo esta pensando -->
     <TextView
         android:id="@+id/txtTyping"
         android:layout_width="match_parent"
@@ -140,7 +139,7 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- ================= BARRA DE INTERACAO (pilula brilhante) ================= -->
+    <!-- Barra de interacao em pilula -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -209,7 +208,7 @@
             android:src="@drawable/ic_send" />
     </LinearLayout>
 
-    <!-- ================= MENU INFERIOR (5 BOTOES + ROBO CENTRAL) ================= -->
+    <!-- Menu inferior -->
     <include
         android:id="@+id/navBar"
         layout="@layout/view_navbar" />
