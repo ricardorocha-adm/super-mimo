@@ -65,7 +65,7 @@ jobs:
             echo "Nenhuma imagem encontrada — icone pronto nao criado."
           fi
 
-      - name: Criar assinatura eterna (so na primeira vez)
+      - name: Garantir assinatura eterna (antes de construir)
         run: |
           if [ -f "app/supermimo.keystore" ]; then
             echo "Assinatura eterna ja existe — sera reutilizada!"
@@ -78,11 +78,20 @@ jobs:
               -storepass supermimo2026 -keypass supermimo2026 \
               -dname "CN=Super MiMo, OU=Mimo, O=Super MiMo, L=Sao Paulo, S=SP, C=BR"
             echo "Assinatura eterna criada!"
-            git config user.name "Super MiMo Build"
-            git config user.email "build@supermimo.app"
-            git add app/supermimo.keystore
+          fi
+
+      - name: Salvar assinatura eterna no repositorio
+        continue-on-error: true
+        run: |
+          git config user.name "Super MiMo Build"
+          git config user.email "build@supermimo.app"
+          git add app/supermimo.keystore
+          if git diff --cached --quiet; then
+            echo "Assinatura ja estava salva no repositorio."
+          else
             git commit -m "Adiciona assinatura eterna do app"
             git push
+            echo "Assinatura eterna salva no repositorio!"
           fi
 
       - name: Incrementar versao (limpa cache do launcher)
