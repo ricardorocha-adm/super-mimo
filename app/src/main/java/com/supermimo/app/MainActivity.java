@@ -8,7 +8,6 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -45,9 +44,9 @@ import java.util.Locale;
 
 /**
  * Tela principal do Super MiMo — identidade Blue Dark.
- * Layout original preservado. Historico na barra lateral:
- * toque em "Historico" ou deslize da borda esquerda para abrir.
- * Ciclo completo de foco, voz masculina natural, busca global e linha do tempo.
+ * Layout original preservado. Historico na barra lateral (versao blindada:
+ * nada aqui consegue fechar o app). Ciclo completo de foco, voz masculina
+ * natural, busca global e linha do tempo.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -71,12 +70,13 @@ public class MainActivity extends AppCompatActivity {
     private boolean waiting = false;
     private boolean avisoVozMostrado = false;
 
-    // Barra lateral de historico (construida em codigo — layout intocado!)
+    // Barra lateral de historico (toda protegida contra erros!)
     private View sidebarScrim;
     private LinearLayout sidebarPanel;
     private LinearLayout sidebarList;
     private TextView sidebarSub;
     private boolean sidebarOpen = false;
+    private boolean sidebarOk = false;
     private float edgeDownX, edgeDownY;
 
     private ActivityResultLauncher<Intent> speechLauncher;
@@ -197,8 +197,16 @@ public class MainActivity extends AppCompatActivity {
         tabSpaces.setOnClickListener(v ->
                 Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
 
-        // ---------- Barra lateral de historico ----------
-        setupSidebar();
+        // ---------- Barra lateral de historico (protegida!) ----------
+        try {
+            setupSidebar();
+            sidebarOk = true;
+        } catch (Exception e) {
+            sidebarOk = false;
+            Toast.makeText(this,
+                    "Não consegui abrir o histórico lateral desta vez 😅",
+                    Toast.LENGTH_LONG).show();
+        }
 
         // ---------- Enviar mensagem ----------
         btnSend.setOnClickListener(v -> sendMessage());
@@ -237,12 +245,44 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== BARRA LATERAL DE HISTORICO ====================
+    // ==================== BARRA LATERAL DE HISTORICO (BLINDADA) ====================
+
+    // Cor segura: se a cor nao existir, usa um padrao — NUNCA fecha o app!
+    private int safeColor(int colorId, int fallback) {
+        try {
+            return ContextCompat.getColor(this, colorId);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    // Fundo "clicavel" seguro: usa o do tema, se existir — senao fica sem!
+    private void applySelectable(View v) {
+        try {
+            TypedValueCompat out = new TypedValueCompat();
+            boolean found = getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out.value, true);
+            if (found && out.value.resourceId != 0) {
+                v.setBackgroundResource(out.value.resourceId);
+            }
+        } catch (Exception ignored) {
+            // Sem efeitinho de toque, tudo bem! O importante e o app abrir! 💙
+        }
+    }
+
+    private static class TypedValueCompat {
+        final android.util.TypedValue value = new android.util.TypedValue();
+    }
 
     private void setupSidebar() {
         int panelWidth = dp(300);
         int pad = dp(20);
         float r = dp(28);
+
+        int cSurface = safeColor(R.color.surface_dark, 0xFF121A2E);
+        int cCiano = safeColor(R.color.ciano, 0xFF00C2FF);
+        int cAzul = safeColor(R.color.azul, 0xFF2F7BFF);
+        int cTextoClaro = safeColor(R.color.texto_claro, 0xFFF0F4FF);
+        int cTextoSuave = safeColor(R.color.texto_suave, 0xFF8A94AD);
 
         // Fundo escurecido (clique fecha)
         sidebarScrim = new View(this);
@@ -259,21 +299,21 @@ public class MainActivity extends AppCompatActivity {
         sidebarPanel.setFitsSystemWindows(true);
         sidebarPanel.setPadding(pad, dp(28), pad, pad);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ContextCompat.getColor(this, R.color.surface_dark));
+        bg.setColor(cSurface);
         bg.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
         sidebarPanel.setBackground(bg);
         sidebarPanel.setVisibility(View.GONE);
 
         TextView title = new TextView(this);
         title.setText("🕘 Histórico");
-        title.setTextColor(ContextCompat.getColor(this, R.color.ciano));
+        title.setTextColor(cCiano);
         title.setTextSize(22);
         title.setTypeface(null, Typeface.BOLD);
         sidebarPanel.addView(title);
 
         sidebarSub = new TextView(this);
         sidebarSub.setText("Nossas conversas com o Mimo 💙");
-        sidebarSub.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+        sidebarSub.setTextColor(cTextoSuave);
         sidebarSub.setTextSize(13);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -290,13 +330,11 @@ public class MainActivity extends AppCompatActivity {
 
         TextView btnFull = new TextView(this);
         btnFull.setText("🕘  Ver linha do tempo completa →");
-        btnFull.setTextColor(ContextCompat.getColor(this, R.color.azul));
+        btnFull.setTextColor(cAzul);
         btnFull.setTextSize(14);
         btnFull.setTypeface(null, Typeface.BOLD);
         btnFull.setPadding(dp(10), dp(14), dp(10), dp(6));
-        TypedValue outValue = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
-        btnFull.setBackgroundResource(outValue.resourceId);
+        applySelectable(btnFull);
         btnFull.setOnClickListener(v -> {
             closeSidebar();
             startActivity(new Intent(this, HistoryActivity.class));
@@ -309,27 +347,43 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openSidebar() {
+        if (!sidebarOk) {
+            Toast.makeText(this,
+                    "Histórico lateral indisponível 😅 Toque em 🔍 para buscar!",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (sidebarOpen) {
             return;
         }
-        populateHistory();
-        hideKeyboard();
-        sidebarScrim.setVisibility(View.VISIBLE);
-        sidebarScrim.animate().alpha(1f).setDuration(200).start();
-        sidebarPanel.setVisibility(View.VISIBLE);
-        sidebarPanel.setTranslationX(-dp(310));
-        sidebarPanel.animate().translationX(0f).setDuration(250).start();
-        sidebarOpen = true;
+        try {
+            populateHistory();
+            hideKeyboard();
+            sidebarScrim.setVisibility(View.VISIBLE);
+            sidebarScrim.animate().alpha(1f).setDuration(200).start();
+            sidebarPanel.setVisibility(View.VISIBLE);
+            sidebarPanel.setTranslationX(-dp(310));
+            sidebarPanel.animate().translationX(0f).setDuration(250).start();
+            sidebarOpen = true;
+        } catch (Exception e) {
+            sidebarOpen = false;
+            sidebarScrim.setVisibility(View.GONE);
+            sidebarPanel.setVisibility(View.GONE);
+            Toast.makeText(this, "Não consegui abrir o histórico agora 😅", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void closeSidebar() {
         if (!sidebarOpen) {
             return;
         }
-        sidebarScrim.animate().alpha(0f).setDuration(200)
-                .withEndAction(() -> sidebarScrim.setVisibility(View.GONE)).start();
-        sidebarPanel.animate().translationX(-dp(310)).setDuration(250)
-                .withEndAction(() -> sidebarPanel.setVisibility(View.GONE)).start();
+        try {
+            sidebarScrim.animate().alpha(0f).setDuration(200)
+                    .withEndAction(() -> sidebarScrim.setVisibility(View.GONE)).start();
+            sidebarPanel.animate().translationX(-dp(310)).setDuration(250)
+                    .withEndAction(() -> sidebarPanel.setVisibility(View.GONE)).start();
+        } catch (Exception ignored) {
+        }
         sidebarOpen = false;
     }
 
@@ -337,10 +391,13 @@ public class MainActivity extends AppCompatActivity {
         sidebarList.removeAllViews();
         List<MemoryStore.ChatMessage> msgs = store.loadChat();
 
+        int cTextoClaro = safeColor(R.color.texto_claro, 0xFFF0F4FF);
+        int cTextoSuave = safeColor(R.color.texto_suave, 0xFF8A94AD);
+
         if (msgs.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("Nenhuma conversa ainda 💙\nVolte ao início e vamos começar!");
-            empty.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+            empty.setTextColor(cTextoSuave);
             empty.setTextSize(14);
             empty.setPadding(dp(10), dp(12), dp(10), 0);
             sidebarList.addView(empty);
@@ -351,8 +408,6 @@ public class MainActivity extends AppCompatActivity {
         sidebarSub.setText("💬 " + msgs.size() + " mensagens • mais recentes primeiro");
 
         SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
-        TypedValue outValue = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
 
         int start = Math.max(0, msgs.size() - 40);
         for (int i = msgs.size() - 1; i >= start; i--) {
@@ -363,13 +418,13 @@ public class MainActivity extends AppCompatActivity {
             String who = isUser ? "💙 Você" : "🤖 Mimo";
             String when = m.timestamp > 0 ? " • " + fmt.format(new Date(m.timestamp)) : "";
             item.setText(who + when + "\n" + m.text);
-            item.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
+            item.setTextColor(cTextoClaro);
             item.setTextSize(13);
             item.setMaxLines(3);
             item.setEllipsize(android.text.TextUtils.TruncateAt.END);
             int p = dp(10);
             item.setPadding(p, p, p, p);
-            item.setBackgroundResource(outValue.resourceId);
+            applySelectable(item);
 
             final MemoryStore.ChatMessage msg = m;
             item.setOnClickListener(v -> showSidebarMessage(msg));
@@ -382,17 +437,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showSidebarMessage(MemoryStore.ChatMessage m) {
-        boolean isUser = "user".equals(m.role);
-        String when = "";
-        if (m.timestamp > 0) {
-            SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", new Locale("pt", "BR"));
-            when = "\n\n🕘 " + fmt.format(new Date(m.timestamp));
+        try {
+            boolean isUser = "user".equals(m.role);
+            String when = "";
+            if (m.timestamp > 0) {
+                SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", new Locale("pt", "BR"));
+                when = "\n\n🕘 " + fmt.format(new Date(m.timestamp));
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(isUser ? "Você 💙" : "Mimo 🤖")
+                    .setMessage(m.text + when)
+                    .setPositiveButton("Fechar", null)
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Não consegui abrir essa mensagem 😅", Toast.LENGTH_SHORT).show();
         }
-        new AlertDialog.Builder(this)
-                .setTitle(isUser ? "Você 💙" : "Mimo 🤖")
-                .setMessage(m.text + when)
-                .setPositiveButton("Fechar", null)
-                .show();
     }
 
     private int dp(int value) {
@@ -410,19 +469,23 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Deslizar da borda esquerda abre o historico ----------
+    // ---------- Deslizar da borda esquerda abre o historico (protegido!) ----------
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            edgeDownX = ev.getX();
-            edgeDownY = ev.getY();
-        } else if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
-            float dx = ev.getX() - edgeDownX;
-            float dy = Math.abs(ev.getY() - edgeDownY);
-            if (!sidebarOpen && edgeDownX < dp(40) && dx > dp(80) && dy < dp(60)) {
-                openSidebar();
-                return true;
+        try {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                edgeDownX = ev.getX();
+                edgeDownY = ev.getY();
+            } else if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dx = ev.getX() - edgeDownX;
+                float dy = Math.abs(ev.getY() - edgeDownY);
+                if (sidebarOk && !sidebarOpen && edgeDownX < dp(40) && dx > dp(80) && dy < dp(60)) {
+                    openSidebar();
+                    return true;
+                }
             }
+        } catch (Exception ignored) {
+            // Gesto nunca vai derrubar o app! 💙
         }
         return super.dispatchTouchEvent(ev);
     }
