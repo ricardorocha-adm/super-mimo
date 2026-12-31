@@ -14,10 +14,10 @@ android {
         versionName "1.0"
     }
 
-    // Assinatura eterna: usa o arquivo guardado no repositorio
+    // Assinatura eterna: usa o arquivo guardado na pasta do app
     signingConfigs {
         release {
-            storeFile file("supermimo.keystore")
+            storeFile file("${projectDir}/supermimo.keystore")
             storePassword "supermimo2026"
             keyAlias "supermimo"
             keyPassword "supermimo2026"
