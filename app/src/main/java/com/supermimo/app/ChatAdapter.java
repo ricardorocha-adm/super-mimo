@@ -8,7 +8,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -113,14 +112,12 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
 
             String line = lines[i].trim();
 
-            // Titulos markdown (# ## ###)
             boolean header = false;
             while (line.startsWith("#")) {
                 header = true;
                 line = line.substring(1).trim();
             }
 
-            // Marcadores de lista viram "•"
             if (line.startsWith("- ") || line.startsWith("* ")) {
                 line = "• " + line.substring(2).trim();
             }
@@ -135,7 +132,6 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.VH> {
         return out;
     }
 
-    // Converte **texto** em negrito de verdade
     private void appendWithBold(SpannableStringBuilder out, String line) {
         int i = 0;
         while (i < line.length()) {
