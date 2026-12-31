@@ -19,7 +19,6 @@ import android.view.animation.ScaleAnimation;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -44,9 +43,9 @@ import java.util.Locale;
 
 /**
  * Tela principal do Super MiMo — identidade Blue Dark.
- * Layout original preservado. Historico na barra lateral (versao blindada:
- * nada aqui consegue fechar o app). Ciclo completo de foco, voz masculina
- * natural, busca global e linha do tempo.
+ * Layout com botao de som em TextView (🔊/🔇).
+ * Historico na barra lateral (versao blindada). Ciclo completo de foco,
+ * voz masculina natural, busca global e linha do tempo.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -63,7 +62,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtSubtitle;
     private TextView txtStatusPill;
     private View viewStatusDot;
-    private ImageButton btnSound;
+    private TextView btnSound;
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
     private boolean ttsReady = false;
@@ -100,12 +99,12 @@ public class MainActivity extends AppCompatActivity {
         txtStatusPill = findViewById(R.id.txtStatusPill);
         viewStatusDot = findViewById(R.id.viewStatusDot);
         btnSound = findViewById(R.id.btnSound);
-        ImageButton btnSettings = findViewById(R.id.btnSettings);
-        ImageButton btnSend = findViewById(R.id.btnSend);
-        ImageButton btnMic = findViewById(R.id.btnMic);
-        ImageButton btnSearch = findViewById(R.id.btnSearch);
-        ImageButton btnCamera = findViewById(R.id.btnCamera);
-        ImageButton btnAttach = findViewById(R.id.btnAttach);
+        TextView btnSettings = findViewById(R.id.btnSettings);
+        TextView btnSend = findViewById(R.id.btnSend);
+        TextView btnMic = findViewById(R.id.btnMic);
+        TextView btnSearch = findViewById(R.id.btnSearch);
+        TextView btnCamera = findViewById(R.id.btnCamera);
+        TextView btnAttach = findViewById(R.id.btnAttach);
 
         TextView chipOrganize = findViewById(R.id.chipOrganize);
         TextView chipApps = findViewById(R.id.chipApps);
@@ -149,7 +148,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ---------- Botao de som ----------
+        // ---------- Botao de som (TextView: 🔊 ligado / 🔇 desligado) ----------
         updateSoundIcon();
         btnSound.setOnClickListener(v -> {
             boolean newState = !store.isSoundOn();
@@ -247,7 +246,6 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== BARRA LATERAL DE HISTORICO (BLINDADA) ====================
 
-    // Cor segura: se a cor nao existir, usa um padrao — NUNCA fecha o app!
     private int safeColor(int colorId, int fallback) {
         try {
             return ContextCompat.getColor(this, colorId);
@@ -256,21 +254,15 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Fundo "clicavel" seguro: usa o do tema, se existir — senao fica sem!
     private void applySelectable(View v) {
         try {
-            TypedValueCompat out = new TypedValueCompat();
-            boolean found = getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out.value, true);
-            if (found && out.value.resourceId != 0) {
-                v.setBackgroundResource(out.value.resourceId);
+            android.util.TypedValue out = new android.util.TypedValue();
+            boolean found = getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true);
+            if (found && out.resourceId != 0) {
+                v.setBackgroundResource(out.resourceId);
             }
         } catch (Exception ignored) {
-            // Sem efeitinho de toque, tudo bem! O importante e o app abrir! 💙
         }
-    }
-
-    private static class TypedValueCompat {
-        final android.util.TypedValue value = new android.util.TypedValue();
     }
 
     private void setupSidebar() {
@@ -281,7 +273,6 @@ public class MainActivity extends AppCompatActivity {
         int cSurface = safeColor(R.color.surface_dark, 0xFF121A2E);
         int cCiano = safeColor(R.color.ciano, 0xFF00C2FF);
         int cAzul = safeColor(R.color.azul, 0xFF2F7BFF);
-        int cTextoClaro = safeColor(R.color.texto_claro, 0xFFF0F4FF);
         int cTextoSuave = safeColor(R.color.texto_suave, 0xFF8A94AD);
 
         // Fundo escurecido (clique fecha)
@@ -469,7 +460,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Deslizar da borda esquerda abre o historico (protegido!) ----------
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         try {
@@ -485,7 +475,6 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         } catch (Exception ignored) {
-            // Gesto nunca vai derrubar o app! 💙
         }
         return super.dispatchTouchEvent(ev);
     }
@@ -836,12 +825,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // ---------- Botao de som (TextView: 🔊 ligado / 🔇 desligado) ----------
     private void updateSoundIcon() {
         if (store.isSoundOn()) {
-            btnSound.setImageResource(R.drawable.ic_sound_on);
+            btnSound.setText("🔊");
             btnSound.setAlpha(1.0f);
         } else {
-            btnSound.setImageResource(R.drawable.ic_sound_off);
+            btnSound.setText("🔇");
             btnSound.setAlpha(0.6f);
         }
     }
