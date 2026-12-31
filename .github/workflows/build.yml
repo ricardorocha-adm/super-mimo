@@ -113,7 +113,18 @@ jobs:
           cache-disabled: true
 
       - name: Construir o APK
-        run: gradle assembleDebug --stacktrace --no-build-cache
+        run: gradle assembleDebug --stacktrace --no-build-cache 2>&1 | tee build_log.txt
+
+      - name: Mostrar erros de compilacao
+        if: failure()
+        run: |
+          echo "================================================"
+          echo "=========== ERROS DE COMPILACAO ================="
+          echo "================================================"
+          grep -n -i -A 3 "error:" build_log.txt | head -60
+          echo "================================================"
+          echo "=============== FIM DOS ERROS ==================="
+          echo "================================================"
 
       - name: Guardar o APK pronto
         uses: actions/upload-artifact@v4
