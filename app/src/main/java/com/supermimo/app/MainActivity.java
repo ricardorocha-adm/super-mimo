@@ -2,19 +2,26 @@ package com.supermimo.app;
 
 import android.content.Intent;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
 import android.view.animation.ScaleAnimation;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,20 +30,23 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * Tela principal do Super MiMo — identidade Blue Dark.
- * Menu lateral deslizante (gaveta) com atalhos, nova conversa e controle de som.
+ * Layout original preservado. Historico na barra lateral:
+ * toque em "Historico" ou deslize da borda esquerda para abrir.
  * Ciclo completo de foco, voz masculina natural, busca global e linha do tempo.
  */
 public class MainActivity extends AppCompatActivity {
@@ -55,14 +65,19 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtStatusPill;
     private View viewStatusDot;
     private ImageButton btnSound;
-    private DrawerLayout drawerLayout;
-    private TextView drawerSound;
-    private TextView txtDrawerName;
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
     private boolean ttsReady = false;
     private boolean waiting = false;
     private boolean avisoVozMostrado = false;
+
+    // Barra lateral de historico (construida em codigo — layout intocado!)
+    private View sidebarScrim;
+    private LinearLayout sidebarPanel;
+    private LinearLayout sidebarList;
+    private TextView sidebarSub;
+    private boolean sidebarOpen = false;
+    private float edgeDownX, edgeDownY;
 
     private ActivityResultLauncher<Intent> speechLauncher;
 
@@ -76,9 +91,6 @@ public class MainActivity extends AppCompatActivity {
         voiceApi = new MiMoVoiceApi();
         googleCloudVoice = new GoogleCloudVoiceApi();
 
-        drawerLayout = findViewById(R.id.drawerLayout);
-        drawerSound = findViewById(R.id.drawerSound);
-        txtDrawerName = findViewById(R.id.txtDrawerName);
         chatList = findViewById(R.id.chatList);
         mainScroll = findViewById(R.id.mainScroll);
         edtMessage = findViewById(R.id.edtMessage);
@@ -88,14 +100,12 @@ public class MainActivity extends AppCompatActivity {
         txtStatusPill = findViewById(R.id.txtStatusPill);
         viewStatusDot = findViewById(R.id.viewStatusDot);
         btnSound = findViewById(R.id.btnSound);
-
-        TextView btnMenu = findViewById(R.id.btnMenu);
-        TextView btnSettings = findViewById(R.id.btnSettings);
-        TextView btnSend = findViewById(R.id.btnSend);
-        TextView btnMic = findViewById(R.id.btnMic);
-        TextView btnSearch = findViewById(R.id.btnSearch);
-        TextView btnCamera = findViewById(R.id.btnCamera);
-        TextView btnAttach = findViewById(R.id.btnAttach);
+        ImageButton btnSettings = findViewById(R.id.btnSettings);
+        ImageButton btnSend = findViewById(R.id.btnSend);
+        ImageButton btnMic = findViewById(R.id.btnMic);
+        ImageButton btnSearch = findViewById(R.id.btnSearch);
+        ImageButton btnCamera = findViewById(R.id.btnCamera);
+        ImageButton btnAttach = findViewById(R.id.btnAttach);
 
         TextView chipOrganize = findViewById(R.id.chipOrganize);
         TextView chipApps = findViewById(R.id.chipApps);
@@ -103,15 +113,9 @@ public class MainActivity extends AppCompatActivity {
         TextView chipFiles = findViewById(R.id.chipFiles);
         TextView btnCheck1 = findViewById(R.id.btnCheck1);
         TextView tabHome = findViewById(R.id.tabHome);
-        TextView tabSearch = findViewById(R.id.tabSearch);
+        TextView tabAgents = findViewById(R.id.tabAgents);
         TextView tabHistory = findViewById(R.id.tabHistory);
-        TextView tabSettings = findViewById(R.id.tabSettings);
-
-        TextView drawerHome = findViewById(R.id.drawerHome);
-        TextView drawerNewChat = findViewById(R.id.drawerNewChat);
-        TextView drawerSearch = findViewById(R.id.drawerSearch);
-        TextView drawerTimeline = findViewById(R.id.drawerTimeline);
-        TextView drawerSettings = findViewById(R.id.drawerSettings);
+        TextView tabSpaces = findViewById(R.id.tabSpaces);
 
         // ---------- Saudacao dinamica ----------
         updateGreeting();
@@ -145,33 +149,18 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ---------- Botao de som (liga/desliga voz) ----------
+        // ---------- Botao de som ----------
         updateSoundIcon();
-        btnSound.setOnClickListener(v -> toggleSound());
-        drawerSound.setOnClickListener(v -> toggleSound());
-
-        // ---------- Menu lateral ----------
-        btnMenu.setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
-
-        drawerHome.setOnClickListener(v -> {
-            drawerLayout.closeDrawers();
-            scrollToBottom();
-        });
-        drawerNewChat.setOnClickListener(v -> {
-            drawerLayout.closeDrawers();
-        });
-        drawerNewChat.setOnClickListener(v -> confirmNewChat());
-        drawerSearch.setOnClickListener(v -> {
-            drawerLayout.closeDrawers();
-            startActivity(new Intent(this, SearchActivity.class));
-        });
-        drawerTimeline.setOnClickListener(v -> {
-            drawerLayout.closeDrawers();
-            startActivity(new Intent(this, HistoryActivity.class));
-        });
-        drawerSettings.setOnClickListener(v -> {
-            drawerLayout.closeDrawers();
-            startActivity(new Intent(this, SettingsActivity.class));
+        btnSound.setOnClickListener(v -> {
+            boolean newState = !store.isSoundOn();
+            store.setSoundOn(newState);
+            updateSoundIcon();
+            if (!newState) {
+                stopSpeaking();
+            }
+            Toast.makeText(this,
+                    newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
+                    Toast.LENGTH_SHORT).show();
         });
 
         // ---------- Ajustes e busca ----------
@@ -200,19 +189,21 @@ public class MainActivity extends AppCompatActivity {
         btnCheck1.setOnClickListener(v -> sendQuickPrompt(
                 "Me dê um resumo do que conversamos e do que tenho pendente."));
 
-        // ---------- Barra inferior ----------
+        // ---------- Barra inferior (original!) ----------
         tabHome.setOnClickListener(v -> scrollToBottom());
-        tabSearch.setOnClickListener(v ->
-                startActivity(new Intent(this, SearchActivity.class)));
-        tabHistory.setOnClickListener(v ->
-                startActivity(new Intent(this, HistoryActivity.class)));
-        tabSettings.setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class)));
+        tabAgents.setOnClickListener(v ->
+                Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show());
+        tabHistory.setOnClickListener(v -> openSidebar());
+        tabSpaces.setOnClickListener(v ->
+                Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
+
+        // ---------- Barra lateral de historico ----------
+        setupSidebar();
 
         // ---------- Enviar mensagem ----------
         btnSend.setOnClickListener(v -> sendMessage());
 
-        // ---------- Microfone (falar) ----------
+        // ---------- Microfone ----------
         speechLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -239,13 +230,204 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        // Se a gaveta estiver aberta, primeiro fecha ela
-        if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
-            drawerLayout.closeDrawers();
+        if (sidebarOpen) {
+            closeSidebar();
         } else {
             super.onBackPressed();
         }
     }
+
+    // ==================== BARRA LATERAL DE HISTORICO ====================
+
+    private void setupSidebar() {
+        int panelWidth = dp(300);
+        int pad = dp(20);
+        float r = dp(28);
+
+        // Fundo escurecido (clique fecha)
+        sidebarScrim = new View(this);
+        sidebarScrim.setBackgroundColor(0x99000000);
+        sidebarScrim.setAlpha(0f);
+        sidebarScrim.setVisibility(View.GONE);
+        sidebarScrim.setOnClickListener(v -> closeSidebar());
+        addContentView(sidebarScrim, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Painel lateral
+        sidebarPanel = new LinearLayout(this);
+        sidebarPanel.setOrientation(LinearLayout.VERTICAL);
+        sidebarPanel.setFitsSystemWindows(true);
+        sidebarPanel.setPadding(pad, dp(28), pad, pad);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ContextCompat.getColor(this, R.color.surface_dark));
+        bg.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        sidebarPanel.setBackground(bg);
+        sidebarPanel.setVisibility(View.GONE);
+
+        TextView title = new TextView(this);
+        title.setText("🕘 Histórico");
+        title.setTextColor(ContextCompat.getColor(this, R.color.ciano));
+        title.setTextSize(22);
+        title.setTypeface(null, Typeface.BOLD);
+        sidebarPanel.addView(title);
+
+        sidebarSub = new TextView(this);
+        sidebarSub.setText("Nossas conversas com o Mimo 💙");
+        sidebarSub.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+        sidebarSub.setTextSize(13);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(4);
+        subLp.bottomMargin = dp(14);
+        sidebarPanel.addView(sidebarSub, subLp);
+
+        ScrollView scroll = new ScrollView(this);
+        sidebarList = new LinearLayout(this);
+        sidebarList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(sidebarList);
+        sidebarPanel.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView btnFull = new TextView(this);
+        btnFull.setText("🕘  Ver linha do tempo completa →");
+        btnFull.setTextColor(ContextCompat.getColor(this, R.color.azul));
+        btnFull.setTextSize(14);
+        btnFull.setTypeface(null, Typeface.BOLD);
+        btnFull.setPadding(dp(10), dp(14), dp(10), dp(6));
+        TypedValue outValue = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
+        btnFull.setBackgroundResource(outValue.resourceId);
+        btnFull.setOnClickListener(v -> {
+            closeSidebar();
+            startActivity(new Intent(this, HistoryActivity.class));
+        });
+        sidebarPanel.addView(btnFull);
+
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
+                panelWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
+        addContentView(sidebarPanel, panelLp);
+    }
+
+    private void openSidebar() {
+        if (sidebarOpen) {
+            return;
+        }
+        populateHistory();
+        hideKeyboard();
+        sidebarScrim.setVisibility(View.VISIBLE);
+        sidebarScrim.animate().alpha(1f).setDuration(200).start();
+        sidebarPanel.setVisibility(View.VISIBLE);
+        sidebarPanel.setTranslationX(-dp(310));
+        sidebarPanel.animate().translationX(0f).setDuration(250).start();
+        sidebarOpen = true;
+    }
+
+    private void closeSidebar() {
+        if (!sidebarOpen) {
+            return;
+        }
+        sidebarScrim.animate().alpha(0f).setDuration(200)
+                .withEndAction(() -> sidebarScrim.setVisibility(View.GONE)).start();
+        sidebarPanel.animate().translationX(-dp(310)).setDuration(250)
+                .withEndAction(() -> sidebarPanel.setVisibility(View.GONE)).start();
+        sidebarOpen = false;
+    }
+
+    private void populateHistory() {
+        sidebarList.removeAllViews();
+        List<MemoryStore.ChatMessage> msgs = store.loadChat();
+
+        if (msgs.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Nenhuma conversa ainda 💙\nVolte ao início e vamos começar!");
+            empty.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+            empty.setTextSize(14);
+            empty.setPadding(dp(10), dp(12), dp(10), 0);
+            sidebarList.addView(empty);
+            sidebarSub.setText("Nossas conversas com o Mimo 💙");
+            return;
+        }
+
+        sidebarSub.setText("💬 " + msgs.size() + " mensagens • mais recentes primeiro");
+
+        SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
+        TypedValue outValue = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
+
+        int start = Math.max(0, msgs.size() - 40);
+        for (int i = msgs.size() - 1; i >= start; i--) {
+            MemoryStore.ChatMessage m = msgs.get(i);
+            boolean isUser = "user".equals(m.role);
+
+            TextView item = new TextView(this);
+            String who = isUser ? "💙 Você" : "🤖 Mimo";
+            String when = m.timestamp > 0 ? " • " + fmt.format(new Date(m.timestamp)) : "";
+            item.setText(who + when + "\n" + m.text);
+            item.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
+            item.setTextSize(13);
+            item.setMaxLines(3);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            int p = dp(10);
+            item.setPadding(p, p, p, p);
+            item.setBackgroundResource(outValue.resourceId);
+
+            final MemoryStore.ChatMessage msg = m;
+            item.setOnClickListener(v -> showSidebarMessage(msg));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            sidebarList.addView(item, lp);
+        }
+    }
+
+    private void showSidebarMessage(MemoryStore.ChatMessage m) {
+        boolean isUser = "user".equals(m.role);
+        String when = "";
+        if (m.timestamp > 0) {
+            SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", new Locale("pt", "BR"));
+            when = "\n\n🕘 " + fmt.format(new Date(m.timestamp));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(isUser ? "Você 💙" : "Mimo 🤖")
+                .setMessage(m.text + when)
+                .setPositiveButton("Fechar", null)
+                .show();
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            View v = getCurrentFocus();
+            if (imm != null && v != null) {
+                imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ---------- Deslizar da borda esquerda abre o historico ----------
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            edgeDownX = ev.getX();
+            edgeDownY = ev.getY();
+        } else if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+            float dx = ev.getX() - edgeDownX;
+            float dy = Math.abs(ev.getY() - edgeDownY);
+            if (!sidebarOpen && edgeDownX < dp(40) && dx > dp(80) && dy < dp(60)) {
+                openSidebar();
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    // ==================== FIM DA BARRA LATERAL ====================
 
     // ---------- Boas-vindas ----------
     private void addWelcomeMessage() {
@@ -254,48 +436,6 @@ public class MainActivity extends AppCompatActivity {
                 + "Para me deixar do seu jeito, toque na engrenagem lá em cima e me conte sobre você!";
         adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
         store.saveChat(adapter.getMessages());
-    }
-
-    // ---------- Nova conversa ----------
-    private void confirmNewChat() {
-        new AlertDialog.Builder(this)
-                .setTitle("💬 Nova conversa")
-                .setMessage("A conversa atual será apagada deste celular.\nDeseja começar do zero com o Mimo? 💙")
-                .setPositiveButton("Sim, começar", (dialog, which) -> {
-                    adapter.setMessages(new ArrayList<>());
-                    addWelcomeMessage();
-                    adapter.notifyDataSetChanged();
-                    scrollToBottom();
-                    Toast.makeText(this, "Conversa nova começando! 💙", Toast.LENGTH_SHORT).show();
-                    focusInput(true);
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
-    }
-
-    // ---------- Som ----------
-    private void toggleSound() {
-        boolean newState = !store.isSoundOn();
-        store.setSoundOn(newState);
-        updateSoundIcon();
-        if (!newState) {
-            stopSpeaking();
-        }
-        Toast.makeText(this,
-                newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
-                Toast.LENGTH_SHORT).show();
-    }
-
-    private void updateSoundIcon() {
-        if (store.isSoundOn()) {
-            btnSound.setImageResource(R.drawable.ic_sound_on);
-            btnSound.setAlpha(1.0f);
-            drawerSound.setText("🔊   Som do Mimo: ligado");
-        } else {
-            btnSound.setImageResource(R.drawable.ic_sound_off);
-            btnSound.setAlpha(0.6f);
-            drawerSound.setText("🔇   Som do Mimo: desligado");
-        }
     }
 
     // ---------- Saudacao dinamica ----------
@@ -313,11 +453,9 @@ public class MainActivity extends AppCompatActivity {
         if (name.isEmpty()) {
             txtGreeting.setText(greeting + " 👋");
             txtSubtitle.setText("Como posso ajudar você hoje?");
-            txtDrawerName.setText("Olá! 💙");
         } else {
             txtGreeting.setText(greeting + ", " + name);
             txtSubtitle.setText("Como posso ajudar você, " + name + "?");
-            txtDrawerName.setText("Olá, " + name + "! 💙");
         }
     }
 
@@ -632,6 +770,16 @@ public class MainActivity extends AppCompatActivity {
                 tts.stop();
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    private void updateSoundIcon() {
+        if (store.isSoundOn()) {
+            btnSound.setImageResource(R.drawable.ic_sound_on);
+            btnSound.setAlpha(1.0f);
+        } else {
+            btnSound.setImageResource(R.drawable.ic_sound_off);
+            btnSound.setAlpha(0.6f);
         }
     }
 
