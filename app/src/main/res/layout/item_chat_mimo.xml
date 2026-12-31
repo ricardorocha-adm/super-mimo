@@ -3,15 +3,15 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
 
     <ImageView
         android:id="@+id/imgMimoAvatar"
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:layout_marginEnd="10dp"
         android:layout_marginTop="2dp"
+        android:layout_marginEnd="11dp"
         android:contentDescription="MiMo"
         android:src="@drawable/ic_mascot" />
 
@@ -20,7 +20,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:lineSpacingExtra="3dp"
+        android:lineSpacingExtra="4dp"
         android:textColor="@color/texto_claro"
         android:textSize="15sp" />
 </LinearLayout>
