@@ -1,26 +1,24 @@
 package com.supermimo.app;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Rect;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
-import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
 import android.view.animation.ScaleAnimation;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -32,20 +30,28 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.text.SimpleDateFormat;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Tela principal do Super MiMo — identidade Blue Dark.
- * Layout com botao de som em TextView (🔊/🔇).
- * Historico na barra lateral (versao blindada). Ciclo completo de foco,
- * voz masculina natural, busca global e linha do tempo.
+ * Super MiMo — tela principal no formato do novo layout.
+ * - Topo inteligente que encolhe ao enviar a primeira mensagem.
+ * - "Pensando..." embaixo, colado na caixa de texto.
+ * - Conversa com rolagem livre (para cima e para baixo).
+ * - Barra de digitacao e menu inferior sempre visiveis.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -54,31 +60,21 @@ public class MainActivity extends AppCompatActivity {
     private MiMoVoiceApi voiceApi;
     private GoogleCloudVoiceApi googleCloudVoice;
     private ChatAdapter adapter;
+
     private RecyclerView chatList;
-    private ScrollView mainScroll;
     private EditText edtMessage;
-    private TextView txtTyping;
-    private TextView txtGreeting;
-    private TextView txtSubtitle;
-    private TextView txtStatusPill;
-    private View viewStatusDot;
-    private TextView btnSound;
+    private TextView txtTyping, txtGreeting, txtWeather, txtStatusPill, txtPulso;
+    private View viewStatusDot, txtTitle, rowGreeting, pulsoStrip, shortcutsRow, imgMascot;
+    private TextView lblHome, lblAgents, lblHistory, lblSpaces;
+
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
-    private boolean ttsReady = false;
-    private boolean waiting = false;
-    private boolean avisoVozMostrado = false;
-
-    // Barra lateral de historico (toda protegida contra erros!)
-    private View sidebarScrim;
-    private LinearLayout sidebarPanel;
-    private LinearLayout sidebarList;
-    private TextView sidebarSub;
-    private boolean sidebarOpen = false;
-    private boolean sidebarOk = false;
-    private float edgeDownX, edgeDownY;
+    private boolean ttsReady = false, waiting = false, avisoVozMostrado = false;
+    private boolean headerCollapsed = false;
 
     private ActivityResultLauncher<Intent> speechLauncher;
+    private ActivityResultLauncher<String> locationPermission;
+    private FusedLocationProviderClient fusedLocation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,51 +85,74 @@ public class MainActivity extends AppCompatActivity {
         api = new MiMoApi();
         voiceApi = new MiMoVoiceApi();
         googleCloudVoice = new GoogleCloudVoiceApi();
+        fusedLocation = LocationServices.getFusedLocationProviderClient(this);
+
+        txtTitle = findViewById(R.id.txtTitle);
+        rowGreeting = findViewById(R.id.rowGreeting);
+        pulsoStrip = findViewById(R.id.pulsoStrip);
+        shortcutsRow = findViewById(R.id.shortcutsRow);
+        imgMascot = findViewById(R.id.imgMascot);
 
         chatList = findViewById(R.id.chatList);
-        mainScroll = findViewById(R.id.mainScroll);
         edtMessage = findViewById(R.id.edtMessage);
         txtTyping = findViewById(R.id.txtTyping);
         txtGreeting = findViewById(R.id.txtGreeting);
-        txtSubtitle = findViewById(R.id.txtSubtitle);
+        txtWeather = findViewById(R.id.txtWeather);
         txtStatusPill = findViewById(R.id.txtStatusPill);
+        txtPulso = findViewById(R.id.txtPulso);
         viewStatusDot = findViewById(R.id.viewStatusDot);
-        btnSound = findViewById(R.id.btnSound);
-        TextView btnSettings = findViewById(R.id.btnSettings);
-        TextView btnSend = findViewById(R.id.btnSend);
-        TextView btnMic = findViewById(R.id.btnMic);
-        TextView btnSearch = findViewById(R.id.btnSearch);
-        TextView btnCamera = findViewById(R.id.btnCamera);
-        TextView btnAttach = findViewById(R.id.btnAttach);
 
-        TextView chipOrganize = findViewById(R.id.chipOrganize);
-        TextView chipApps = findViewById(R.id.chipApps);
-        TextView chipChat = findViewById(R.id.chipChat);
-        TextView chipFiles = findViewById(R.id.chipFiles);
-        TextView btnCheck1 = findViewById(R.id.btnCheck1);
-        TextView tabHome = findViewById(R.id.tabHome);
-        TextView tabAgents = findViewById(R.id.tabAgents);
-        TextView tabHistory = findViewById(R.id.tabHistory);
-        TextView tabSpaces = findViewById(R.id.tabSpaces);
+        lblHome = findViewById(R.id.lblHome);
+        lblAgents = findViewById(R.id.lblAgents);
+        lblHistory = findViewById(R.id.lblHistory);
+        lblSpaces = findViewById(R.id.lblSpaces);
 
-        // ---------- Saudacao dinamica ----------
-        updateGreeting();
+        ImageView btnSettings = findViewById(R.id.btnSettings);
+        ImageView btnSearch = findViewById(R.id.btnSearch);
+        ImageView btnPlus = findViewById(R.id.btnPlus);
+        ImageView btnMic = findViewById(R.id.btnMic);
+        ImageView btnLive = findViewById(R.id.btnLive);
+        ImageView btnSend = findViewById(R.id.btnSend);
 
-        // ---------- Mascote com respiracao suave ----------
+        // ---------- Saudacao + clima ----------
+        updateGreeting(null);
         startMascotPulse();
-
-        // ---------- Pilula de status ----------
         updateStatusPill();
+        updatePulso();
 
-        // ---------- Lista de conversa ----------
+        locationPermission = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    if (granted) {
+                        loadLocationAndWeather();
+                    } else {
+                        txtGreeting.setText(greetingPrefix() + firstName());
+                        txtWeather.setText("—");
+                    }
+                });
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED) {
+            loadLocationAndWeather();
+        } else {
+            locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+
+        // ---------- Conversa ----------
         adapter = new ChatAdapter();
-        chatList.setLayoutManager(new LinearLayoutManager(this));
+        LinearLayoutManager lm = new LinearLayoutManager(this);
+        lm.setStackFromEnd(true);
+        chatList.setLayoutManager(lm);
         chatList.setAdapter(adapter);
+        adapter.setOnAvatarClick(this::speakLastAnswer);
 
         adapter.setMessages(store.loadChat());
         if (adapter.getMessages().isEmpty()) {
             addWelcomeMessage();
+        } else {
+            collapseHeader(false);
         }
+        scrollToBottom();
 
         // ---------- Voz local (reserva) ----------
         tts = new TextToSpeech(this, status -> {
@@ -148,67 +167,52 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ---------- Botao de som (TextView: 🔊 ligado / 🔇 desligado) ----------
-        updateSoundIcon();
-        btnSound.setOnClickListener(v -> {
-            boolean newState = !store.isSoundOn();
-            store.setSoundOn(newState);
-            updateSoundIcon();
-            if (!newState) {
-                stopSpeaking();
-            }
-            Toast.makeText(this,
-                    newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
-                    Toast.LENGTH_SHORT).show();
-        });
-
-        // ---------- Ajustes e busca ----------
+        // ---------- Botoes ----------
         btnSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
         btnSearch.setOnClickListener(v ->
                 startActivity(new Intent(this, SearchActivity.class)));
+        btnSend.setOnClickListener(v -> sendMessage());
+        btnMic.setOnClickListener(v -> startVoiceInput());
+        btnLive.setOnClickListener(v -> startLiveVoice());
+        btnPlus.setOnClickListener(v -> showPlusMenu());
 
-        // ---------- Camera e anexo ----------
-        btnCamera.setOnClickListener(v ->
-                Toast.makeText(this, "Câmera com visão chega no Pacote 3 📷", Toast.LENGTH_SHORT).show());
-        btnAttach.setOnClickListener(v ->
-                Toast.makeText(this, "Anexos chegam no Pacote 3 📎", Toast.LENGTH_SHORT).show());
-
-        // ---------- Quick Actions ----------
-        chipOrganize.setOnClickListener(v -> sendQuickPrompt(
+        // ---------- Atalhos rapidos ----------
+        findViewById(R.id.chipOrganize).setOnClickListener(v -> sendQuickPrompt(
                 "Organize meu dia: sugira uma priorização inteligente para hoje."));
-        chipApps.setOnClickListener(v -> sendQuickPrompt(
+        findViewById(R.id.chipApps).setOnClickListener(v -> sendQuickPrompt(
                 "Quais aplicativos você pode me ajudar a usar no meu celular?"));
-        chipChat.setOnClickListener(v -> {
+        findViewById(R.id.chipChat).setOnClickListener(v -> {
             focusInput(true);
             Toast.makeText(this, "Pode falar comigo 💬", Toast.LENGTH_SHORT).show();
         });
-        chipFiles.setOnClickListener(v -> sendQuickPrompt(
+        findViewById(R.id.chipFiles).setOnClickListener(v -> sendQuickPrompt(
                 "Como você pode me ajudar a encontrar arquivos no celular?"));
-        btnCheck1.setOnClickListener(v -> sendQuickPrompt(
-                "Me dê um resumo do que conversamos e do que tenho pendente."));
+        findViewById(R.id.chipAuto).setOnClickListener(v -> sendQuickPrompt(
+                "Que tarefas automáticas você pode fazer por mim no dia a dia?"));
 
-        // ---------- Barra inferior (original!) ----------
-        tabHome.setOnClickListener(v -> scrollToBottom());
-        tabAgents.setOnClickListener(v ->
-                Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show());
-        tabHistory.setOnClickListener(v -> openSidebar());
-        tabSpaces.setOnClickListener(v ->
-                Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
+        // ---------- O Pulso abre o resumo ----------
+        pulsoStrip.setOnClickListener(v -> sendQuickPrompt(
+                "Me dê um resumo curto do que conversamos até agora e do que está pendente."));
 
-        // ---------- Barra lateral de historico (protegida!) ----------
-        try {
-            setupSidebar();
-            sidebarOk = true;
-        } catch (Exception e) {
-            sidebarOk = false;
-            Toast.makeText(this,
-                    "Não consegui abrir o histórico lateral desta vez 😅",
-                    Toast.LENGTH_LONG).show();
-        }
-
-        // ---------- Enviar mensagem ----------
-        btnSend.setOnClickListener(v -> sendMessage());
+        // ---------- Menu inferior ----------
+        findViewById(R.id.tabHome).setOnClickListener(v -> {
+            selectTab(0);
+            scrollToBottom();
+        });
+        findViewById(R.id.tabAgents).setOnClickListener(v -> {
+            selectTab(1);
+            Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show();
+        });
+        findViewById(R.id.tabHistory).setOnClickListener(v -> {
+            selectTab(2);
+            startActivity(new Intent(this, HistoryActivity.class));
+        });
+        findViewById(R.id.tabSpaces).setOnClickListener(v -> {
+            selectTab(3);
+            Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show();
+        });
+        selectTab(0);
 
         // ---------- Microfone ----------
         speechLauncher = registerForActivityResult(
@@ -223,292 +227,127 @@ public class MainActivity extends AppCompatActivity {
                         }
                     }
                 });
-
-        btnMic.setOnClickListener(v -> startVoiceInput());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         updateStatusPill();
-        updateSoundIcon();
-        updateGreeting();
+        updatePulso();
     }
 
-    @Override
-    public void onBackPressed() {
-        if (sidebarOpen) {
-            closeSidebar();
-        } else {
-            super.onBackPressed();
+    // ==================== TOPO INTELIGENTE ====================
+
+    private void collapseHeader(boolean animate) {
+        if (headerCollapsed) {
+            return;
         }
-    }
-
-    // ==================== BARRA LATERAL DE HISTORICO (BLINDADA) ====================
-
-    private int safeColor(int colorId, int fallback) {
-        try {
-            return ContextCompat.getColor(this, colorId);
-        } catch (Exception e) {
-            return fallback;
-        }
-    }
-
-    private void applySelectable(View v) {
-        try {
-            android.util.TypedValue out = new android.util.TypedValue();
-            boolean found = getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true);
-            if (found && out.resourceId != 0) {
-                v.setBackgroundResource(out.resourceId);
+        headerCollapsed = true;
+        View[] parts = {txtTitle, rowGreeting, pulsoStrip, shortcutsRow};
+        for (View v : parts) {
+            if (animate) {
+                v.animate().alpha(0f).setDuration(260).withEndAction(() ->
+                        v.setVisibility(View.GONE)).start();
+            } else {
+                v.setVisibility(View.GONE);
             }
-        } catch (Exception ignored) {
         }
     }
 
-    private void setupSidebar() {
-        int panelWidth = dp(300);
-        int pad = dp(20);
-        float r = dp(28);
+    // ==================== LOCAL E CLIMA ====================
 
-        int cSurface = safeColor(R.color.surface_dark, 0xFF121A2E);
-        int cCiano = safeColor(R.color.ciano, 0xFF00C2FF);
-        int cAzul = safeColor(R.color.azul, 0xFF2F7BFF);
-        int cTextoSuave = safeColor(R.color.texto_suave, 0xFF8A94AD);
-
-        // Fundo escurecido (clique fecha)
-        sidebarScrim = new View(this);
-        sidebarScrim.setBackgroundColor(0x99000000);
-        sidebarScrim.setAlpha(0f);
-        sidebarScrim.setVisibility(View.GONE);
-        sidebarScrim.setOnClickListener(v -> closeSidebar());
-        addContentView(sidebarScrim, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // Painel lateral
-        sidebarPanel = new LinearLayout(this);
-        sidebarPanel.setOrientation(LinearLayout.VERTICAL);
-        sidebarPanel.setFitsSystemWindows(true);
-        sidebarPanel.setPadding(pad, dp(28), pad, pad);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(cSurface);
-        bg.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
-        sidebarPanel.setBackground(bg);
-        sidebarPanel.setVisibility(View.GONE);
-
-        TextView title = new TextView(this);
-        title.setText("🕘 Histórico");
-        title.setTextColor(cCiano);
-        title.setTextSize(22);
-        title.setTypeface(null, Typeface.BOLD);
-        sidebarPanel.addView(title);
-
-        sidebarSub = new TextView(this);
-        sidebarSub.setText("Nossas conversas com o Mimo 💙");
-        sidebarSub.setTextColor(cTextoSuave);
-        sidebarSub.setTextSize(13);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(4);
-        subLp.bottomMargin = dp(14);
-        sidebarPanel.addView(sidebarSub, subLp);
-
-        ScrollView scroll = new ScrollView(this);
-        sidebarList = new LinearLayout(this);
-        sidebarList.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(sidebarList);
-        sidebarPanel.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView btnFull = new TextView(this);
-        btnFull.setText("🕘  Ver linha do tempo completa →");
-        btnFull.setTextColor(cAzul);
-        btnFull.setTextSize(14);
-        btnFull.setTypeface(null, Typeface.BOLD);
-        btnFull.setPadding(dp(10), dp(14), dp(10), dp(6));
-        applySelectable(btnFull);
-        btnFull.setOnClickListener(v -> {
-            closeSidebar();
-            startActivity(new Intent(this, HistoryActivity.class));
-        });
-        sidebarPanel.addView(btnFull);
-
-        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
-                panelWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
-        addContentView(sidebarPanel, panelLp);
-    }
-
-    private void openSidebar() {
-        if (!sidebarOk) {
-            Toast.makeText(this,
-                    "Histórico lateral indisponível 😅 Toque em 🔍 para buscar!",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (sidebarOpen) {
-            return;
-        }
+    private void loadLocationAndWeather() {
         try {
-            populateHistory();
-            hideKeyboard();
-            sidebarScrim.setVisibility(View.VISIBLE);
-            sidebarScrim.animate().alpha(1f).setDuration(200).start();
-            sidebarPanel.setVisibility(View.VISIBLE);
-            sidebarPanel.setTranslationX(-dp(310));
-            sidebarPanel.animate().translationX(0f).setDuration(250).start();
-            sidebarOpen = true;
-        } catch (Exception e) {
-            sidebarOpen = false;
-            sidebarScrim.setVisibility(View.GONE);
-            sidebarPanel.setVisibility(View.GONE);
-            Toast.makeText(this, "Não consegui abrir o histórico agora 😅", Toast.LENGTH_LONG).show();
+            fusedLocation.getLastLocation().addOnSuccessListener(location -> {
+                if (location != null) {
+                    String place = resolvePlace(location);
+                    updateGreeting(place);
+                    loadWeather(location);
+                } else {
+                    updateGreeting(null);
+                }
+            }).addOnFailureListener(e -> updateGreeting(null));
+        } catch (SecurityException e) {
+            updateGreeting(null);
         }
     }
 
-    private void closeSidebar() {
-        if (!sidebarOpen) {
-            return;
-        }
+    private String resolvePlace(Location location) {
         try {
-            sidebarScrim.animate().alpha(0f).setDuration(200)
-                    .withEndAction(() -> sidebarScrim.setVisibility(View.GONE)).start();
-            sidebarPanel.animate().translationX(-dp(310)).setDuration(250)
-                    .withEndAction(() -> sidebarPanel.setVisibility(View.GONE)).start();
-        } catch (Exception ignored) {
-        }
-        sidebarOpen = false;
-    }
-
-    private void populateHistory() {
-        sidebarList.removeAllViews();
-        List<MemoryStore.ChatMessage> msgs = store.loadChat();
-
-        int cTextoClaro = safeColor(R.color.texto_claro, 0xFFF0F4FF);
-        int cTextoSuave = safeColor(R.color.texto_suave, 0xFF8A94AD);
-
-        if (msgs.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("Nenhuma conversa ainda 💙\nVolte ao início e vamos começar!");
-            empty.setTextColor(cTextoSuave);
-            empty.setTextSize(14);
-            empty.setPadding(dp(10), dp(12), dp(10), 0);
-            sidebarList.addView(empty);
-            sidebarSub.setText("Nossas conversas com o Mimo 💙");
-            return;
-        }
-
-        sidebarSub.setText("💬 " + msgs.size() + " mensagens • mais recentes primeiro");
-
-        SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
-
-        int start = Math.max(0, msgs.size() - 40);
-        for (int i = msgs.size() - 1; i >= start; i--) {
-            MemoryStore.ChatMessage m = msgs.get(i);
-            boolean isUser = "user".equals(m.role);
-
-            TextView item = new TextView(this);
-            String who = isUser ? "💙 Você" : "🤖 Mimo";
-            String when = m.timestamp > 0 ? " • " + fmt.format(new Date(m.timestamp)) : "";
-            item.setText(who + when + "\n" + m.text);
-            item.setTextColor(cTextoClaro);
-            item.setTextSize(13);
-            item.setMaxLines(3);
-            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            int p = dp(10);
-            item.setPadding(p, p, p, p);
-            applySelectable(item);
-
-            final MemoryStore.ChatMessage msg = m;
-            item.setOnClickListener(v -> showSidebarMessage(msg));
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(8);
-            sidebarList.addView(item, lp);
-        }
-    }
-
-    private void showSidebarMessage(MemoryStore.ChatMessage m) {
-        try {
-            boolean isUser = "user".equals(m.role);
-            String when = "";
-            if (m.timestamp > 0) {
-                SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", new Locale("pt", "BR"));
-                when = "\n\n🕘 " + fmt.format(new Date(m.timestamp));
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle(isUser ? "Você 💙" : "Mimo 🤖")
-                    .setMessage(m.text + when)
-                    .setPositiveButton("Fechar", null)
-                    .show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Não consegui abrir essa mensagem 😅", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density);
-    }
-
-    private void hideKeyboard() {
-        try {
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            View v = getCurrentFocus();
-            if (imm != null && v != null) {
-                imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        try {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                edgeDownX = ev.getX();
-                edgeDownY = ev.getY();
-            } else if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                float dx = ev.getX() - edgeDownX;
-                float dy = Math.abs(ev.getY() - edgeDownY);
-                if (sidebarOk && !sidebarOpen && edgeDownX < dp(40) && dx > dp(80) && dy < dp(60)) {
-                    openSidebar();
-                    return true;
+            Geocoder geo = new Geocoder(this, new Locale("pt", "BR"));
+            List<Address> list = geo.getFromLocation(location.getLatitude(),
+                    location.getLongitude(), 1);
+            if (list != null && !list.isEmpty()) {
+                Address a = list.get(0);
+                String city = a.getLocality();
+                String country = a.getCountryName();
+                if (city != null && country != null) {
+                    return city + ", " + country;
+                }
+                if (city != null) {
+                    return city;
+                }
+                if (country != null) {
+                    return country;
                 }
             }
         } catch (Exception ignored) {
         }
-        return super.dispatchTouchEvent(ev);
+        return null;
     }
 
-    // ==================== FIM DA BARRA LATERAL ====================
+    private void loadWeather(Location location) {
+        new Thread(() -> {
+            try {
+                String urlStr = "https://api.open-meteo.com/v1/forecast?latitude="
+                        + location.getLatitude() + "&longitude=" + location.getLongitude()
+                        + "&current=temperature_2m";
+                HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
 
-    // ---------- Boas-vindas ----------
-    private void addWelcomeMessage() {
-        String welcome = "Olá, Ricardo! 💙 Eu sou o Mimo, seu assistente pessoal. "
-                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
-                + "Para me deixar do seu jeito, toque na engrenagem lá em cima e me conte sobre você!";
-        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
-        store.saveChat(adapter.getMessages());
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+                reader.close();
+
+                JSONObject json = new JSONObject(sb.toString());
+                double temp = json.getJSONObject("current").getDouble("temperature_2m");
+                int t = (int) Math.round(temp);
+
+                runOnUiThread(() -> txtWeather.setText("☁ " + t + "°C"));
+            } catch (Exception e) {
+                runOnUiThread(() -> txtWeather.setText("—"));
+            }
+        }).start();
     }
 
-    // ---------- Saudacao dinamica ----------
-    private void updateGreeting() {
+    private String greetingPrefix() {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        String greeting;
         if (hour >= 5 && hour < 12) {
-            greeting = "Bom dia";
+            return "Bom dia";
         } else if (hour >= 12 && hour < 18) {
-            greeting = "Boa tarde";
+            return "Boa tarde";
         } else {
-            greeting = "Boa noite";
+            return "Boa noite";
         }
-        String name = extractName();
-        if (name.isEmpty()) {
-            txtGreeting.setText(greeting + " 👋");
-            txtSubtitle.setText("Como posso ajudar você hoje?");
-        } else {
-            txtGreeting.setText(greeting + ", " + name);
-            txtSubtitle.setText("Como posso ajudar você, " + name + "?");
+    }
+
+    private String firstName() {
+        String full = extractName();
+        return full.isEmpty() ? "" : ", " + full;
+    }
+
+    private void updateGreeting(String place) {
+        StringBuilder sb = new StringBuilder(greetingPrefix()).append(firstName());
+        if (place != null && !place.isEmpty()) {
+            sb.append(" • ").append(place);
         }
+        txtGreeting.setText(sb.toString());
     }
 
     private String extractName() {
@@ -523,7 +362,7 @@ public class MainActivity extends AppCompatActivity {
                 String rest = profile.substring(idx + 9).trim();
                 StringBuilder name = new StringBuilder();
                 for (char c : rest.toCharArray()) {
-                    if (Character.isLetter(c) || c == 'ã' || c == 'é' || c == 'í' || c == 'ó' || c == 'ú' || c == 'â' || c == 'ê' || c == 'ô') {
+                    if (Character.isLetter(c)) {
                         name.append(c);
                     } else {
                         break;
@@ -539,38 +378,51 @@ public class MainActivity extends AppCompatActivity {
         return "";
     }
 
-    // ---------- Mascote com respiracao suave ----------
-    private void startMascotPulse() {
-        View mascot = findViewById(R.id.imgMascot);
-        AnimationSet set = new AnimationSet(true);
+    // ==================== PULSO E MASCOTE ====================
 
-        ScaleAnimation scale = new ScaleAnimation(
-                1.0f, 1.05f, 1.0f, 1.05f,
-                Animation.RELATIVE_TO_SELF, 0.5f,
-                Animation.RELATIVE_TO_SELF, 0.5f);
+    private void updatePulso() {
+        int total = adapter != null ? adapter.getItemCount() : 0;
+        int minhas = 0;
+        if (adapter != null) {
+            for (MemoryStore.ChatMessage m : adapter.getMessages()) {
+                if ("user".equals(m.role)) {
+                    minhas++;
+                }
+            }
+        }
+        if (minhas == 0) {
+            txtPulso.setText("tudo em dia por aqui");
+        } else {
+            txtPulso.setText(total + " mensagens • agenda em dia");
+        }
+    }
+
+    private void startMascotPulse() {
+        if (imgMascot == null) {
+            return;
+        }
+        AnimationSet set = new AnimationSet(true);
+        ScaleAnimation scale = new ScaleAnimation(1.0f, 1.08f, 1.0f, 1.08f,
+                Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
         scale.setDuration(1800);
         scale.setRepeatMode(Animation.REVERSE);
         scale.setRepeatCount(Animation.INFINITE);
-
-        AlphaAnimation alpha = new AlphaAnimation(0.92f, 1.0f);
+        AlphaAnimation alpha = new AlphaAnimation(0.85f, 1.0f);
         alpha.setDuration(1800);
         alpha.setRepeatMode(Animation.REVERSE);
         alpha.setRepeatCount(Animation.INFINITE);
-
         set.addAnimation(scale);
         set.addAnimation(alpha);
-        mascot.startAnimation(set);
+        imgMascot.startAnimation(set);
     }
 
-    // ---------- Pilula de status ----------
     private void updateStatusPill() {
-        boolean online = isOnline();
-        if (online) {
+        if (isOnline()) {
             viewStatusDot.setBackgroundResource(R.drawable.bg_dot_green);
-            txtStatusPill.setText("Mimo • Conectado ao Xiaomi 17 Ultra");
+            txtStatusPill.setText("MiMo • Conectado ao Xiaomi 17 Ultra");
         } else {
             viewStatusDot.setBackgroundResource(R.drawable.bg_dot_gray);
-            txtStatusPill.setText("Mimo • Sem internet • Funções locais");
+            txtStatusPill.setText("MiMo • Sem internet • Funções locais");
         }
     }
 
@@ -585,44 +437,42 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Foco automatico A PROVA DE HYPEROS ----------
-    private void focusInput(boolean showKeyboard) {
-        edtMessage.setFocusableInTouchMode(true);
-        edtMessage.requestFocus();
-        edtMessage.setSelection(edtMessage.getText().length());
-        if (showKeyboard) {
-            edtMessage.setShowSoftInputOnFocus(true);
-            showKeyboardWithRetry(300);
-            showKeyboardWithRetry(900);
-            showKeyboardWithRetry(1500);
-        }
+    // ==================== MENU E BOTOES ====================
+
+    private void selectTab(int index) {
+        int active = ContextCompat.getColor(this, R.color.ciano);
+        int inactive = ContextCompat.getColor(this, R.color.texto_suave);
+        lblHome.setTextColor(index == 0 ? active : inactive);
+        lblAgents.setTextColor(index == 1 ? active : inactive);
+        lblHistory.setTextColor(index == 2 ? active : inactive);
+        lblSpaces.setTextColor(index == 3 ? active : inactive);
     }
 
-    private void showKeyboardWithRetry(int delayMs) {
-        edtMessage.postDelayed(() -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm == null) {
-                return;
-            }
-            if (!isKeyboardVisible()) {
-                edtMessage.requestFocus();
-                imm.showSoftInput(edtMessage, 0);
-            }
-        }, delayMs);
+    private void showPlusMenu() {
+        String[] options = {"📷 Câmera (chega no Pacote 3)", "📎 Anexar arquivo (Pacote 3)"};
+        new AlertDialog.Builder(this)
+                .setTitle("Adicionar")
+                .setItems(options, (d, which) ->
+                        Toast.makeText(this, options[which], Toast.LENGTH_SHORT).show())
+                .setNegativeButton("Fechar", null)
+                .show();
     }
 
-    private boolean isKeyboardVisible() {
-        View content = findViewById(android.R.id.content);
-        if (content == null) {
-            return false;
-        }
-        Rect r = new Rect();
-        content.getWindowVisibleDisplayFrame(r);
-        int screenHeight = content.getHeight();
-        return (screenHeight - r.bottom) > (screenHeight * 0.15);
+    private void startLiveVoice() {
+        Toast.makeText(this, "Conversa por voz ao vivo chega no próximo pacote 🎙", Toast.LENGTH_SHORT).show();
     }
 
-    // ---------- Envio de mensagem ----------
+    // ==================== CONVERSA ====================
+
+    private void addWelcomeMessage() {
+        String name = extractName();
+        String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " 💙 Eu sou o MiMo, seu assistente pessoal.\n\n"
+                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
+                + "Para me deixar do seu jeito, toque no ícone de perfil lá em cima e me conte sobre você.";
+        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
+        store.saveChat(adapter.getMessages());
+    }
+
     private void sendMessage() {
         String text = edtMessage.getText().toString().trim();
         if (text.isEmpty() || waiting) {
@@ -630,9 +480,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (!store.hasApiKey()) {
-            Toast.makeText(this,
-                    "Configure sua chave da API nos Ajustes ⚙️",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Configure sua chave da API no perfil 👤", Toast.LENGTH_LONG).show();
             startActivity(new Intent(this, SettingsActivity.class));
             return;
         }
@@ -640,13 +488,14 @@ public class MainActivity extends AppCompatActivity {
         edtMessage.setText("");
         adapter.addMessage(new MemoryStore.ChatMessage("user", text));
         store.saveChat(adapter.getMessages());
-        scrollToBottom();
 
+        collapseHeader(true);
+        updatePulso();
+        scrollToBottom();
         focusInput(true);
 
         waiting = true;
         txtTyping.setVisibility(View.VISIBLE);
-        txtSubtitle.setText("Pensando... 💭");
         scrollToBottom();
 
         api.sendMessage(store.getApiKey(), buildSystemPrompt(),
@@ -656,9 +505,9 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             waiting = false;
                             txtTyping.setVisibility(View.GONE);
-                            updateGreeting();
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
                             store.saveChat(adapter.getMessages());
+                            updatePulso();
                             scrollToBottom();
                             speak(answer);
                             focusInput(true);
@@ -670,9 +519,7 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             waiting = false;
                             txtTyping.setVisibility(View.GONE);
-                            updateGreeting();
-                            adapter.addMessage(new MemoryStore.ChatMessage("assistant",
-                                    "⚠️ " + error));
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", "⚠️ " + error));
                             scrollToBottom();
                             focusInput(true);
                         });
@@ -685,13 +532,12 @@ public class MainActivity extends AppCompatActivity {
         sendMessage();
     }
 
-    // ---------- Personalidade: o carinhoso Mimo ----------
     private String buildSystemPrompt() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Seu nome e Mimo (carinhosamente). Voce e o assistente pessoal do app Super MiMo, ")
-          .append("criado para ser prestativo, elegante, direto e caloroso — no melhor estilo da Xiaomi. ")
-          .append("Responda sempre em portugues do Brasil, de forma clara e objetiva, com simpatia e naturalidade. ")
-          .append("Use seu proprio nome 'Mimo' ao se referir a si mesmo. ")
+        sb.append("Seu nome e MiMo. Voce e o assistente pessoal do app Super MiMo, ")
+          .append("criado para ser prestativo, elegante, direto e caloroso. ")
+          .append("Responda sempre em portugues do Brasil, de forma clara e organizada. ")
+          .append("Use **negrito** para destaques e listas com hifen quando ajudar a leitura. ")
           .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
           .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
 
@@ -699,26 +545,30 @@ public class MainActivity extends AppCompatActivity {
         if (!profile.isEmpty()) {
             sb.append("\n\nSobre o usuario (siga sempre): ").append(profile);
         }
-
         String memory = store.getMemory();
         if (!memory.isEmpty()) {
             sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
         }
-
         return sb.toString();
     }
 
-    // ---------- Resposta falada ----------
+    // ==================== VOZ ====================
+
+    private void speakLastAnswer() {
+        List<MemoryStore.ChatMessage> msgs = adapter.getMessages();
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            if (!"user".equals(msgs.get(i).role)) {
+                speak(msgs.get(i).text);
+                return;
+            }
+        }
+    }
+
     private void speak(String text) {
         if (!store.isSoundOn()) {
             return;
         }
-
-        String toSpeak = text;
-        if (toSpeak.length() > 900) {
-            toSpeak = toSpeak.substring(0, 900);
-        }
-
+        String toSpeak = text.length() > 900 ? text.substring(0, 900) : text;
         String mode = store.getVoiceMode();
         if ("gcloud".equals(mode) && isOnline() && store.hasGoogleCloudKey()) {
             speakWithGoogleCloud(toSpeak);
@@ -729,7 +579,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Voz masculina natural do Google Cloud ----------
     private void speakWithGoogleCloud(String text) {
         String clean = text.replaceAll("[*_#`]", "");
         googleCloudVoice.synthesize(store.getGoogleCloudKey(), clean,
@@ -744,7 +593,7 @@ public class MainActivity extends AppCompatActivity {
                         if (!avisoVozMostrado) {
                             avisoVozMostrado = true;
                             runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                    "Voz Google Cloud falhou — usando reserva. Veja o motivo em Ajustes → Testar voz.",
+                                    "Voz Google Cloud falhou — usando reserva.",
                                     Toast.LENGTH_LONG).show());
                         }
                         runOnUiThread(() -> {
@@ -760,47 +609,40 @@ public class MainActivity extends AppCompatActivity {
 
     private void speakWithMiMoVoice(String text) {
         String clean = text.replaceAll("[*_#`]", "");
-        String voiceId = store.getVoiceId();
-        voiceApi.synthesize(store.getApiKey(), clean, voiceId, new MiMoVoiceApi.VoiceListener() {
-            @Override
-            public void onSuccess(byte[] audioBytes) {
-                runOnUiThread(() -> playAudioBytes(audioBytes, "wav"));
-            }
+        voiceApi.synthesize(store.getApiKey(), clean, store.getVoiceId(),
+                new MiMoVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "wav"));
+                    }
 
-            @Override
-            public void onError(String error) {
-                runOnUiThread(() -> speakWithGoogle(text));
-            }
-        });
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> speakWithGoogle(text));
+                    }
+                });
     }
 
     private void playAudioBytes(byte[] audioBytes, String extension) {
         try {
             stopSpeaking();
-
             File temp = new File(getCacheDir(), "mimo_voice." + extension);
             FileOutputStream fos = new FileOutputStream(temp);
             fos.write(audioBytes);
             fos.close();
-
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setDataSource(temp.getAbsolutePath());
             mediaPlayer.prepare();
             mediaPlayer.start();
             mediaPlayer.setOnCompletionListener(mp -> stopSpeaking());
         } catch (Exception e) {
-            speakWithGoogle("Não consegui tocar o áudio agora, pode me perguntar de novo?");
+            speakWithGoogle("Não consegui tocar o áudio agora.");
         }
     }
 
-    // ---------- Voz do Google local ----------
     private void speakWithGoogle(String text) {
         if (ttsReady && tts != null) {
-            if (store.isGoogleMaleVoice()) {
-                tts.setPitch(0.85f);
-            } else {
-                tts.setPitch(1.0f);
-            }
+            tts.setPitch(store.isGoogleMaleVoice() ? 0.85f : 1.0f);
             tts.setSpeechRate(1.0f);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
         }
@@ -825,34 +667,55 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Botao de som (TextView: 🔊 ligado / 🔇 desligado) ----------
-    private void updateSoundIcon() {
-        if (store.isSoundOn()) {
-            btnSound.setText("🔊");
-            btnSound.setAlpha(1.0f);
-        } else {
-            btnSound.setText("🔇");
-            btnSound.setAlpha(0.6f);
-        }
-    }
+    // ==================== MICROFONE ====================
 
-    // ---------- Entrada por voz ----------
     private void startVoiceInput() {
         try {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o Mimo");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o MiMo");
             speechLauncher.launch(intent);
         } catch (Exception e) {
-            Toast.makeText(this,
-                    "Reconhecimento de voz não disponível neste aparelho.",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Reconhecimento de voz não disponível.", Toast.LENGTH_LONG).show();
         }
     }
 
-    // ---------- Rolagem automatica ----------
+    // ==================== FOCO E ROLAGEM ====================
+
+    private void focusInput(boolean showKeyboard) {
+        edtMessage.setFocusableInTouchMode(true);
+        edtMessage.requestFocus();
+        edtMessage.setSelection(edtMessage.getText().length());
+        if (showKeyboard) {
+            showKeyboardWithRetry(300);
+            showKeyboardWithRetry(900);
+            showKeyboardWithRetry(1500);
+        }
+    }
+
+    private void showKeyboardWithRetry(int delayMs) {
+        edtMessage.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && !isKeyboardVisible()) {
+                edtMessage.requestFocus();
+                imm.showSoftInput(edtMessage, 0);
+            }
+        }, delayMs);
+    }
+
+    private boolean isKeyboardVisible() {
+        View content = findViewById(android.R.id.content);
+        if (content == null) {
+            return false;
+        }
+        Rect r = new Rect();
+        content.getWindowVisibleDisplayFrame(r);
+        int screenHeight = content.getHeight();
+        return (screenHeight - r.bottom) > (screenHeight * 0.15);
+    }
+
     private void scrollToBottom() {
         chatList.post(() -> {
             int count = adapter.getItemCount();
@@ -860,11 +723,6 @@ public class MainActivity extends AppCompatActivity {
                 chatList.scrollToPosition(count - 1);
             }
         });
-        if (mainScroll != null) {
-            mainScroll.post(() -> mainScroll.fullScroll(View.FOCUS_DOWN));
-            mainScroll.postDelayed(() -> mainScroll.fullScroll(View.FOCUS_DOWN), 250);
-            mainScroll.postDelayed(() -> mainScroll.fullScroll(View.FOCUS_DOWN), 600);
-        }
     }
 
     @Override
