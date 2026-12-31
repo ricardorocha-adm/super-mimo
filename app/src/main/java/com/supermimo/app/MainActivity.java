@@ -5,7 +5,6 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
-import android.speech.tts.Voice;
 import android.view.View;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
@@ -115,7 +114,7 @@ public class MainActivity extends AppCompatActivity {
             store.saveChat(adapter.getMessages());
         }
 
-        // ---------- Voz local (reserva, preferencialmente masculina) ----------
+        // ---------- Voz local (reserva, com tom mais grave se masculina) ----------
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -124,9 +123,6 @@ public class MainActivity extends AppCompatActivity {
                 if (ttsReady) {
                     tts.setSpeechRate(1.0f);
                     tts.setPitch(1.0f);
-                    if (store.isGoogleMaleVoice()) {
-                        applyMaleVoice();
-                    }
                 }
             }
         });
@@ -442,41 +438,17 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Voz do Google (com busca de voz masculina) ----------
+    // ---------- Voz do Google (com tom mais grave se voz masculina) ----------
     private void speakWithGoogle(String text) {
         if (ttsReady && tts != null) {
             if (store.isGoogleMaleVoice()) {
-                applyMaleVoice();
+                // Tom ligeiramente mais grave para soar masculino
+                tts.setPitch(0.85f);
+            } else {
+                tts.setPitch(1.0f);
             }
+            tts.setSpeechRate(1.0f);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
-        }
-    }
-
-    private void applyMaleVoice() {
-        try {
-            java.util.Set<Voice> voices = tts.getVoices();
-            if (voices == null) {
-                return;
-            }
-            Voice bestMale = null;
-            for (Voice v : voices) {
-                String name = v.getName().toLowerCase();
-                Locale loc = v.getLocale();
-                boolean isPortuguese = loc != null
-                        && "pt".equals(loc.getLanguage());
-                boolean isMale = name.contains("male")
-                        || name.contains("#male")
-                        || name.contains("masc");
-                if (isPortuguese && isMale) {
-                    bestMale = v;
-                    break;
-                }
-            }
-            if (bestMale != null) {
-                tts.setVoice(bestMale);
-                tts.setPitch(0.95f);
-            }
-        } catch (Exception ignored) {
         }
     }
 
