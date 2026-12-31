@@ -6,6 +6,7 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.view.Gravity;
 import android.view.View;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
@@ -20,7 +21,10 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.GravityCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -32,11 +36,8 @@ import java.util.Locale;
 
 /**
  * Tela principal do Super MiMo — identidade Blue Dark.
- * Mascote flutuando, saudacao dinamica, pilula de status,
- * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
- * Ciclo completo de foco: apos enviar E apos a resposta do Mimo, o teclado volta sozinho.
- * Voz masculina natural do Google Cloud, com reservas automaticas.
- * Busca global e Linha do tempo integradas.
+ * Menu lateral deslizante (gaveta) com atalhos, nova conversa e controle de som.
+ * Ciclo completo de foco, voz masculina natural, busca global e linha do tempo.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -54,6 +55,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtStatusPill;
     private View viewStatusDot;
     private ImageButton btnSound;
+    private DrawerLayout drawerLayout;
+    private TextView drawerSound;
+    private TextView txtDrawerName;
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
     private boolean ttsReady = false;
@@ -72,6 +76,9 @@ public class MainActivity extends AppCompatActivity {
         voiceApi = new MiMoVoiceApi();
         googleCloudVoice = new GoogleCloudVoiceApi();
 
+        drawerLayout = findViewById(R.id.drawerLayout);
+        drawerSound = findViewById(R.id.drawerSound);
+        txtDrawerName = findViewById(R.id.txtDrawerName);
         chatList = findViewById(R.id.chatList);
         mainScroll = findViewById(R.id.mainScroll);
         edtMessage = findViewById(R.id.edtMessage);
@@ -81,12 +88,14 @@ public class MainActivity extends AppCompatActivity {
         txtStatusPill = findViewById(R.id.txtStatusPill);
         viewStatusDot = findViewById(R.id.viewStatusDot);
         btnSound = findViewById(R.id.btnSound);
-        ImageButton btnSettings = findViewById(R.id.btnSettings);
-        ImageButton btnSend = findViewById(R.id.btnSend);
-        ImageButton btnMic = findViewById(R.id.btnMic);
-        ImageButton btnSearch = findViewById(R.id.btnSearch);
-        ImageButton btnCamera = findViewById(R.id.btnCamera);
-        ImageButton btnAttach = findViewById(R.id.btnAttach);
+
+        TextView btnMenu = findViewById(R.id.btnMenu);
+        TextView btnSettings = findViewById(R.id.btnSettings);
+        TextView btnSend = findViewById(R.id.btnSend);
+        TextView btnMic = findViewById(R.id.btnMic);
+        TextView btnSearch = findViewById(R.id.btnSearch);
+        TextView btnCamera = findViewById(R.id.btnCamera);
+        TextView btnAttach = findViewById(R.id.btnAttach);
 
         TextView chipOrganize = findViewById(R.id.chipOrganize);
         TextView chipApps = findViewById(R.id.chipApps);
@@ -94,9 +103,15 @@ public class MainActivity extends AppCompatActivity {
         TextView chipFiles = findViewById(R.id.chipFiles);
         TextView btnCheck1 = findViewById(R.id.btnCheck1);
         TextView tabHome = findViewById(R.id.tabHome);
-        TextView tabAgents = findViewById(R.id.tabAgents);
+        TextView tabSearch = findViewById(R.id.tabSearch);
         TextView tabHistory = findViewById(R.id.tabHistory);
-        TextView tabSpaces = findViewById(R.id.tabSpaces);
+        TextView tabSettings = findViewById(R.id.tabSettings);
+
+        TextView drawerHome = findViewById(R.id.drawerHome);
+        TextView drawerNewChat = findViewById(R.id.drawerNewChat);
+        TextView drawerSearch = findViewById(R.id.drawerSearch);
+        TextView drawerTimeline = findViewById(R.id.drawerTimeline);
+        TextView drawerSettings = findViewById(R.id.drawerSettings);
 
         // ---------- Saudacao dinamica ----------
         updateGreeting();
@@ -114,14 +129,10 @@ public class MainActivity extends AppCompatActivity {
 
         adapter.setMessages(store.loadChat());
         if (adapter.getMessages().isEmpty()) {
-            String welcome = "Olá, Ricardo! 💙 Eu sou o Mimo, seu assistente pessoal. "
-                    + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
-                    + "Para me deixar do seu jeito, toque na engrenagem lá em cima e me conte sobre você!";
-            adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
-            store.saveChat(adapter.getMessages());
+            addWelcomeMessage();
         }
 
-        // ---------- Voz local (reserva, com tom mais grave se masculina) ----------
+        // ---------- Voz local (reserva) ----------
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -136,23 +147,36 @@ public class MainActivity extends AppCompatActivity {
 
         // ---------- Botao de som (liga/desliga voz) ----------
         updateSoundIcon();
-        btnSound.setOnClickListener(v -> {
-            boolean newState = !store.isSoundOn();
-            store.setSoundOn(newState);
-            updateSoundIcon();
-            if (!newState) {
-                stopSpeaking();
-            }
-            Toast.makeText(this,
-                    newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
-                    Toast.LENGTH_SHORT).show();
+        btnSound.setOnClickListener(v -> toggleSound());
+        drawerSound.setOnClickListener(v -> toggleSound());
+
+        // ---------- Menu lateral ----------
+        btnMenu.setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
+
+        drawerHome.setOnClickListener(v -> {
+            drawerLayout.closeDrawers();
+            scrollToBottom();
+        });
+        drawerNewChat.setOnClickListener(v -> {
+            drawerLayout.closeDrawers();
+        });
+        drawerNewChat.setOnClickListener(v -> confirmNewChat());
+        drawerSearch.setOnClickListener(v -> {
+            drawerLayout.closeDrawers();
+            startActivity(new Intent(this, SearchActivity.class));
+        });
+        drawerTimeline.setOnClickListener(v -> {
+            drawerLayout.closeDrawers();
+            startActivity(new Intent(this, HistoryActivity.class));
+        });
+        drawerSettings.setOnClickListener(v -> {
+            drawerLayout.closeDrawers();
+            startActivity(new Intent(this, SettingsActivity.class));
         });
 
-        // ---------- Ajustes ----------
+        // ---------- Ajustes e busca ----------
         btnSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
-
-        // ---------- Busca global ----------
         btnSearch.setOnClickListener(v ->
                 startActivity(new Intent(this, SearchActivity.class)));
 
@@ -177,13 +201,13 @@ public class MainActivity extends AppCompatActivity {
                 "Me dê um resumo do que conversamos e do que tenho pendente."));
 
         // ---------- Barra inferior ----------
-        tabHome.setOnClickListener(v -> { /* ja estamos no inicio */ });
-        tabAgents.setOnClickListener(v ->
-                Toast.makeText(this, "Biblioteca de Agentes chega no Pacote 5 🤖", Toast.LENGTH_SHORT).show());
+        tabHome.setOnClickListener(v -> scrollToBottom());
+        tabSearch.setOnClickListener(v ->
+                startActivity(new Intent(this, SearchActivity.class)));
         tabHistory.setOnClickListener(v ->
                 startActivity(new Intent(this, HistoryActivity.class)));
-        tabSpaces.setOnClickListener(v ->
-                Toast.makeText(this, "Espaços de trabalho chegam já já 🗂", Toast.LENGTH_SHORT).show());
+        tabSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsActivity.class)));
 
         // ---------- Enviar mensagem ----------
         btnSend.setOnClickListener(v -> sendMessage());
@@ -213,6 +237,67 @@ public class MainActivity extends AppCompatActivity {
         updateGreeting();
     }
 
+    @Override
+    public void onBackPressed() {
+        // Se a gaveta estiver aberta, primeiro fecha ela
+        if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawers();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    // ---------- Boas-vindas ----------
+    private void addWelcomeMessage() {
+        String welcome = "Olá, Ricardo! 💙 Eu sou o Mimo, seu assistente pessoal. "
+                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
+                + "Para me deixar do seu jeito, toque na engrenagem lá em cima e me conte sobre você!";
+        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
+        store.saveChat(adapter.getMessages());
+    }
+
+    // ---------- Nova conversa ----------
+    private void confirmNewChat() {
+        new AlertDialog.Builder(this)
+                .setTitle("💬 Nova conversa")
+                .setMessage("A conversa atual será apagada deste celular.\nDeseja começar do zero com o Mimo? 💙")
+                .setPositiveButton("Sim, começar", (dialog, which) -> {
+                    adapter.setMessages(new ArrayList<>());
+                    addWelcomeMessage();
+                    adapter.notifyDataSetChanged();
+                    scrollToBottom();
+                    Toast.makeText(this, "Conversa nova começando! 💙", Toast.LENGTH_SHORT).show();
+                    focusInput(true);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    // ---------- Som ----------
+    private void toggleSound() {
+        boolean newState = !store.isSoundOn();
+        store.setSoundOn(newState);
+        updateSoundIcon();
+        if (!newState) {
+            stopSpeaking();
+        }
+        Toast.makeText(this,
+                newState ? "Voz do Mimo ativada 🔊" : "Voz do Mimo desativada 🔇",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateSoundIcon() {
+        if (store.isSoundOn()) {
+            btnSound.setImageResource(R.drawable.ic_sound_on);
+            btnSound.setAlpha(1.0f);
+            drawerSound.setText("🔊   Som do Mimo: ligado");
+        } else {
+            btnSound.setImageResource(R.drawable.ic_sound_off);
+            btnSound.setAlpha(0.6f);
+            drawerSound.setText("🔇   Som do Mimo: desligado");
+        }
+    }
+
     // ---------- Saudacao dinamica ----------
     private void updateGreeting() {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -228,9 +313,11 @@ public class MainActivity extends AppCompatActivity {
         if (name.isEmpty()) {
             txtGreeting.setText(greeting + " 👋");
             txtSubtitle.setText("Como posso ajudar você hoje?");
+            txtDrawerName.setText("Olá! 💙");
         } else {
             txtGreeting.setText(greeting + ", " + name);
             txtSubtitle.setText("Como posso ajudar você, " + name + "?");
+            txtDrawerName.setText("Olá, " + name + "! 💙");
         }
     }
 
@@ -315,7 +402,6 @@ public class MainActivity extends AppCompatActivity {
         edtMessage.setSelection(edtMessage.getText().length());
         if (showKeyboard) {
             edtMessage.setShowSoftInputOnFocus(true);
-            // Forca abertura do teclado, com nova tentativa se necessario
             showKeyboardWithRetry(300);
             showKeyboardWithRetry(900);
             showKeyboardWithRetry(1500);
@@ -366,7 +452,6 @@ public class MainActivity extends AppCompatActivity {
         store.saveChat(adapter.getMessages());
         scrollToBottom();
 
-        // Foco automatico: pronto para digitar a proxima mensagem!
         focusInput(true);
 
         waiting = true;
@@ -386,7 +471,6 @@ public class MainActivity extends AppCompatActivity {
                             store.saveChat(adapter.getMessages());
                             scrollToBottom();
                             speak(answer);
-                            // Ciclo completo: teclado volta apos a resposta tambem!
                             focusInput(true);
                         });
                     }
@@ -440,7 +524,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // Corta textos muito grandes para a fala (evita demora)
         String toSpeak = text;
         if (toSpeak.length() > 900) {
             toSpeak = toSpeak.substring(0, 900);
@@ -468,14 +551,12 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public void onError(String error) {
-                        // Aviso na primeira falha: ajuda no diagnostico!
                         if (!avisoVozMostrado) {
                             avisoVozMostrado = true;
                             runOnUiThread(() -> Toast.makeText(MainActivity.this,
                                     "Voz Google Cloud falhou — usando reserva. Veja o motivo em Ajustes → Testar voz.",
                                     Toast.LENGTH_LONG).show());
                         }
-                        // Reserva: tenta a voz do MiMo, depois a do Google local
                         runOnUiThread(() -> {
                             if (store.hasApiKey() && isOnline()) {
                                 speakWithMiMoVoice(text);
@@ -489,7 +570,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void speakWithMiMoVoice(String text) {
         String clean = text.replaceAll("[*_#`]", "");
-        String voiceId = store.getVoiceId(); // "Milo" ou "Dean" (masculinas)
+        String voiceId = store.getVoiceId();
         voiceApi.synthesize(store.getApiKey(), clean, voiceId, new MiMoVoiceApi.VoiceListener() {
             @Override
             public void onSuccess(byte[] audioBytes) {
@@ -498,7 +579,6 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onError(String error) {
-                // Reserva automatica: se a voz do MiMo falhar, usa a do Google local
                 runOnUiThread(() -> speakWithGoogle(text));
             }
         });
@@ -523,7 +603,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Voz do Google local (com tom mais grave se voz masculina) ----------
+    // ---------- Voz do Google local ----------
     private void speakWithGoogle(String text) {
         if (ttsReady && tts != null) {
             if (store.isGoogleMaleVoice()) {
@@ -555,16 +635,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void updateSoundIcon() {
-        if (store.isSoundOn()) {
-            btnSound.setImageResource(R.drawable.ic_sound_on);
-            btnSound.setAlpha(1.0f);
-        } else {
-            btnSound.setImageResource(R.drawable.ic_sound_off);
-            btnSound.setAlpha(0.6f);
-        }
-    }
-
     // ---------- Entrada por voz ----------
     private void startVoiceInput() {
         try {
@@ -581,7 +651,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Rolagem automatica para o fim da conversa ----------
+    // ---------- Rolagem automatica ----------
     private void scrollToBottom() {
         chatList.post(() -> {
             int count = adapter.getItemCount();
