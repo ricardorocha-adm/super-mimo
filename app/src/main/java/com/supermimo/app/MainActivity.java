@@ -34,7 +34,7 @@ import java.util.Locale;
  * Tela principal do Super MiMo — identidade Blue Dark.
  * Mascote flutuando, saudacao dinamica, pilula de status,
  * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
- * Foco automatico a prova de HyperOS no campo de texto apos enviar.
+ * Ciclo completo de foco: apos enviar E apos a resposta do Mimo, o teclado volta sozinho.
  * Voz masculina natural do Google Cloud, com reservas automaticas.
  */
 public class MainActivity extends AppCompatActivity {
@@ -316,6 +316,7 @@ public class MainActivity extends AppCompatActivity {
             // Forca abertura do teclado, com nova tentativa se necessario
             showKeyboardWithRetry(300);
             showKeyboardWithRetry(900);
+            showKeyboardWithRetry(1500);
         }
     }
 
@@ -383,8 +384,8 @@ public class MainActivity extends AppCompatActivity {
                             store.saveChat(adapter.getMessages());
                             scrollToBottom();
                             speak(answer);
-                            // Mantem o campo pronto para a proxima mensagem
-                            focusInput(false);
+                            // Ciclo completo: teclado volta apos a resposta tambem!
+                            focusInput(true);
                         });
                     }
 
@@ -397,7 +398,7 @@ public class MainActivity extends AppCompatActivity {
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant",
                                     "⚠️ " + error));
                             scrollToBottom();
-                            focusInput(false);
+                            focusInput(true);
                         });
                     }
                 });
