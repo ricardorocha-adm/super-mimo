@@ -14,9 +14,23 @@ android {
         versionName "1.0"
     }
 
+    // Assinatura eterna: usa o arquivo guardado no repositorio
+    signingConfigs {
+        release {
+            storeFile file("supermimo.keystore")
+            storePassword "supermimo2026"
+            keyAlias "supermimo"
+            keyPassword "supermimo2026"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
+        }
+        debug {
+            signingConfig signingConfigs.release
         }
     }
 
@@ -28,7 +42,6 @@ android {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'com.google.android.material:material:1.12.0'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
 }
