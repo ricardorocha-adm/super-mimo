@@ -1,5 +1,6 @@
 package com.supermimo.app;
 
+import android.content.Context;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -12,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.text.SimpleDateFormat;
@@ -61,11 +63,11 @@ public class SearchAdapter extends RecyclerView.Adapter<SearchAdapter.ResultHold
     @Override
     public void onBindViewHolder(@NonNull ResultHolder holder, int position) {
         ResultItem item = items.get(position);
+        Context ctx = holder.itemView.getContext();
         boolean isUser = "user".equals(item.message.role);
 
         holder.txtWho.setText(isUser ? "Você 💙" : "Mimo 🤖");
-        holder.txtWho.setTextColor(holder.itemView.getContext()
-                .getResources().getColor(isUser ? R.color.ciano : R.color.azul));
+        holder.txtWho.setTextColor(ContextCompat.getColor(ctx, isUser ? R.color.ciano : R.color.azul));
 
         if (item.message.timestamp > 0) {
             SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
