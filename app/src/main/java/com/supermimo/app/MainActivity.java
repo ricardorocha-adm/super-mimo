@@ -1,6 +1,7 @@
 package com.supermimo.app;
 
 import android.content.Intent;
+import android.graphics.Rect;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -33,7 +34,7 @@ import java.util.Locale;
  * Tela principal do Super MiMo — identidade Blue Dark.
  * Mascote flutuando, saudacao dinamica, pilula de status,
  * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
- * Foco automatico no campo de texto apos enviar.
+ * Foco automatico a prova de HyperOS no campo de texto apos enviar.
  * Voz masculina natural do Google Cloud, com reservas automaticas.
  */
 public class MainActivity extends AppCompatActivity {
@@ -56,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
     private MediaPlayer mediaPlayer;
     private boolean ttsReady = false;
     private boolean waiting = false;
+    private boolean avisoVozMostrado = false;
 
     private ActivityResultLauncher<Intent> speechLauncher;
 
@@ -304,17 +306,41 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Foco automatico no campo de texto ----------
+    // ---------- Foco automatico A PROVA DE HYPEROS ----------
     private void focusInput(boolean showKeyboard) {
+        edtMessage.setFocusableInTouchMode(true);
         edtMessage.requestFocus();
+        edtMessage.setSelection(edtMessage.getText().length());
         if (showKeyboard) {
-            edtMessage.postDelayed(() -> {
-                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                if (imm != null) {
-                    imm.showSoftInput(edtMessage, InputMethodManager.SHOW_IMPLICIT);
-                }
-            }, 200);
+            edtMessage.setShowSoftInputOnFocus(true);
+            // Forca abertura do teclado, com nova tentativa se necessario
+            showKeyboardWithRetry(300);
+            showKeyboardWithRetry(900);
         }
+    }
+
+    private void showKeyboardWithRetry(int delayMs) {
+        edtMessage.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm == null) {
+                return;
+            }
+            if (!isKeyboardVisible()) {
+                edtMessage.requestFocus();
+                imm.showSoftInput(edtMessage, 0);
+            }
+        }, delayMs);
+    }
+
+    private boolean isKeyboardVisible() {
+        View content = findViewById(android.R.id.content);
+        if (content == null) {
+            return false;
+        }
+        Rect r = new Rect();
+        content.getWindowVisibleDisplayFrame(r);
+        int screenHeight = content.getHeight();
+        return (screenHeight - r.bottom) > (screenHeight * 0.15);
     }
 
     // ---------- Envio de mensagem ----------
@@ -439,6 +465,13 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public void onError(String error) {
+                        // Aviso na primeira falha: ajuda no diagnostico!
+                        if (!avisoVozMostrado) {
+                            avisoVozMostrado = true;
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                    "Voz Google Cloud falhou — usando reserva. Veja o motivo em Ajustes → Testar voz.",
+                                    Toast.LENGTH_LONG).show());
+                        }
                         // Reserva: tenta a voz do MiMo, depois a do Google local
                         runOnUiThread(() -> {
                             if (store.hasApiKey() && isOnline()) {
