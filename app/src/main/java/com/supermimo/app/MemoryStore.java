@@ -15,7 +15,7 @@ import java.util.List;
  * - chave da voz Google Cloud
  * - perfil do usuario
  * - memorias de longo prazo
- * - historico da conversa
+ * - historico da conversa (com data e hora)
  * - preferencias de som e voz
  */
 public class MemoryStore {
@@ -35,10 +35,18 @@ public class MemoryStore {
     public static class ChatMessage {
         public String role;   // "user" ou "assistant"
         public String text;
+        public long timestamp;
 
         public ChatMessage(String role, String text) {
             this.role = role;
             this.text = text;
+            this.timestamp = System.currentTimeMillis();
+        }
+
+        public ChatMessage(String role, String text, long timestamp) {
+            this.role = role;
+            this.text = text;
+            this.timestamp = timestamp;
         }
     }
 
@@ -145,6 +153,7 @@ public class MemoryStore {
                 JSONObject o = new JSONObject();
                 o.put("role", m.role);
                 o.put("text", m.text);
+                o.put("timestamp", m.timestamp);
                 arr.put(o);
             }
             prefs.edit().putString(KEY_CHAT, arr.toString()).apply();
@@ -162,7 +171,10 @@ public class MemoryStore {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                messages.add(new ChatMessage(o.getString("role"), o.getString("text")));
+                messages.add(new ChatMessage(
+                        o.getString("role"),
+                        o.getString("text"),
+                        o.optLong("timestamp", 0)));
             }
         } catch (Exception ignored) {
         }
