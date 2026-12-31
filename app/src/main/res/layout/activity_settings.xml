@@ -29,7 +29,7 @@
             android:textColor="@color/texto_suave"
             android:textSize="14sp" />
 
-        <!-- Card: Chave da API -->
+        <!-- Card: Chave da API MiMo -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -92,12 +92,22 @@
                 android:orientation="vertical">
 
                 <RadioButton
+                    android:id="@+id/radioVoiceGcloud"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:text="Voz masculina natural (Google Cloud)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+
+                <RadioButton
                     android:id="@+id/radioVoiceMimo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    android:text="Voz do MiMo (nuvem, mais natural)"
+                    android:text="Voz do MiMo (nuvem Xiaomi)"
                     android:textColor="@color/texto_claro"
                     android:textSize="14sp" />
 
@@ -107,16 +117,78 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    android:text="Voz do Google (local, português)"
+                    android:text="Voz do Google (local, offline)"
                     android:textColor="@color/texto_claro"
                     android:textSize="14sp" />
             </RadioGroup>
 
+            <!-- Chave Google Cloud -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Voz do MiMo (masculina)"
+                android:text="🔑 Chave da voz Google Cloud"
+                android:textColor="@color/texto_suave"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edtGoogleCloudKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_input"
+                android:hint="AIza... (sua chave do Google Cloud)"
+                android:inputType="textPassword"
+                android:padding="14dp"
+                android:textColor="@color/texto_claro"
+                android:textColorHint="@color/texto_suave"
+                android:textSize="15sp" />
+
+            <!-- Voz masculina Google Cloud -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Voz masculina (Google Cloud)"
+                android:textColor="@color/texto_suave"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/radioGcloudVoice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/radioGcloudNeural2B"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:text="Neural2-B (masculina, mais natural)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/radioGcloudWavenetB"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:text="Wavenet-B (masculina, clássica)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+            </RadioGroup>
+
+            <!-- Voz do MiMo -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Voz do MiMo (se usar a opção MiMo)"
                 android:textColor="@color/texto_suave"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -156,7 +228,7 @@
                 android:layout_marginTop="10dp"
                 android:paddingTop="6dp"
                 android:paddingBottom="6dp"
-                android:text="Buscar voz masculina no Google"
+                android:text="Tom mais grave na voz local do Google"
                 android:textColor="@color/texto_claro"
                 android:textSize="14sp" />
 
@@ -164,7 +236,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="A voz do MiMo é gratuita por tempo limitado e usa a internet. Se ela falhar, o Mimo usa a do Google automaticamente."
+                android:text="A voz masculina natural (Google Cloud) é grátis até 1 milhão de caracteres por mês. Se ela falhar, o Mimo troca de voz automaticamente."
                 android:textColor="@color/texto_suave"
                 android:textSize="12sp" />
         </LinearLayout>
