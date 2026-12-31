@@ -97,7 +97,7 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    android:text="Voz oficial do MiMo (nuvem, mais natural)"
+                    android:text="Voz do MiMo (nuvem, mais natural)"
                     android:textColor="@color/texto_claro"
                     android:textSize="14sp" />
 
@@ -107,7 +107,7 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    android:text="Voz do Google (português, local)"
+                    android:text="Voz do Google (local, português)"
                     android:textColor="@color/texto_claro"
                     android:textSize="14sp" />
             </RadioGroup>
@@ -115,8 +115,56 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Voz do MiMo (masculina)"
+                android:textColor="@color/texto_suave"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/radioVoiceId"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/radioVoiceMilo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:text="Milo (masculina, equilibrada)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/radioVoiceDean"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:text="Dean (masculina, mais grave)"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="14sp" />
+            </RadioGroup>
+
+            <CheckBox
+                android:id="@+id/checkGoogleMale"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="Buscar voz masculina no Google"
+                android:textColor="@color/texto_claro"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="A voz oficial é gratuita por tempo limitado e usa a internet. Se ela falhar, o Mimo usa a do Google automaticamente."
+                android:text="A voz do MiMo é gratuita por tempo limitado e usa a internet. Se ela falhar, o Mimo usa a do Google automaticamente."
                 android:textColor="@color/texto_suave"
                 android:textSize="12sp" />
         </LinearLayout>
