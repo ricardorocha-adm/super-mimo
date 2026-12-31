@@ -10,6 +10,7 @@ import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
 import android.view.animation.ScaleAnimation;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ScrollView;
@@ -32,13 +33,15 @@ import java.util.Locale;
  * Tela principal do Super MiMo — identidade Blue Dark.
  * Mascote flutuando, saudacao dinamica, pilula de status,
  * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
- * Voz masculina do MiMo na nuvem, com reserva automatica do Google.
+ * Foco automatico no campo de texto apos enviar.
+ * Voz masculina natural do Google Cloud, com reservas automaticas.
  */
 public class MainActivity extends AppCompatActivity {
 
     private MemoryStore store;
     private MiMoApi api;
     private MiMoVoiceApi voiceApi;
+    private GoogleCloudVoiceApi googleCloudVoice;
     private ChatAdapter adapter;
     private RecyclerView chatList;
     private ScrollView mainScroll;
@@ -64,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
         store = new MemoryStore(this);
         api = new MiMoApi();
         voiceApi = new MiMoVoiceApi();
+        googleCloudVoice = new GoogleCloudVoiceApi();
 
         chatList = findViewById(R.id.chatList);
         mainScroll = findViewById(R.id.mainScroll);
@@ -161,7 +165,7 @@ public class MainActivity extends AppCompatActivity {
         chipApps.setOnClickListener(v -> sendQuickPrompt(
                 "Quais aplicativos você pode me ajudar a usar no meu celular?"));
         chipChat.setOnClickListener(v -> {
-            edtMessage.requestFocus();
+            focusInput(true);
             Toast.makeText(this, "Pode falar comigo 💬", Toast.LENGTH_SHORT).show();
         });
         chipFiles.setOnClickListener(v -> sendQuickPrompt(
@@ -300,6 +304,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // ---------- Foco automatico no campo de texto ----------
+    private void focusInput(boolean showKeyboard) {
+        edtMessage.requestFocus();
+        if (showKeyboard) {
+            edtMessage.postDelayed(() -> {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(edtMessage, InputMethodManager.SHOW_IMPLICIT);
+                }
+            }, 200);
+        }
+    }
+
     // ---------- Envio de mensagem ----------
     private void sendMessage() {
         String text = edtMessage.getText().toString().trim();
@@ -320,6 +337,9 @@ public class MainActivity extends AppCompatActivity {
         store.saveChat(adapter.getMessages());
         scrollToBottom();
 
+        // Foco automatico: pronto para digitar a proxima mensagem!
+        focusInput(true);
+
         waiting = true;
         txtTyping.setVisibility(View.VISIBLE);
         txtSubtitle.setText("Pensando... 💭");
@@ -337,6 +357,8 @@ public class MainActivity extends AppCompatActivity {
                             store.saveChat(adapter.getMessages());
                             scrollToBottom();
                             speak(answer);
+                            // Mantem o campo pronto para a proxima mensagem
+                            focusInput(false);
                         });
                     }
 
@@ -349,6 +371,7 @@ public class MainActivity extends AppCompatActivity {
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant",
                                     "⚠️ " + error));
                             scrollToBottom();
+                            focusInput(false);
                         });
                     }
                 });
@@ -395,11 +418,37 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String mode = store.getVoiceMode();
-        if ("mimo".equals(mode) && isOnline() && store.hasApiKey()) {
+        if ("gcloud".equals(mode) && isOnline() && store.hasGoogleCloudKey()) {
+            speakWithGoogleCloud(toSpeak);
+        } else if ("mimo".equals(mode) && isOnline() && store.hasApiKey()) {
             speakWithMiMoVoice(toSpeak);
         } else {
             speakWithGoogle(toSpeak);
         }
+    }
+
+    // ---------- Voz masculina natural do Google Cloud ----------
+    private void speakWithGoogleCloud(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        googleCloudVoice.synthesize(store.getGoogleCloudKey(), clean,
+                store.getGoogleCloudVoice(), new GoogleCloudVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "mp3"));
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        // Reserva: tenta a voz do MiMo, depois a do Google local
+                        runOnUiThread(() -> {
+                            if (store.hasApiKey() && isOnline()) {
+                                speakWithMiMoVoice(text);
+                            } else {
+                                speakWithGoogle(text);
+                            }
+                        });
+                    }
+                });
     }
 
     private void speakWithMiMoVoice(String text) {
@@ -408,22 +457,22 @@ public class MainActivity extends AppCompatActivity {
         voiceApi.synthesize(store.getApiKey(), clean, voiceId, new MiMoVoiceApi.VoiceListener() {
             @Override
             public void onSuccess(byte[] audioBytes) {
-                runOnUiThread(() -> playAudioBytes(audioBytes));
+                runOnUiThread(() -> playAudioBytes(audioBytes, "wav"));
             }
 
             @Override
             public void onError(String error) {
-                // Reserva automatica: se a voz do MiMo falhar, usa a do Google
+                // Reserva automatica: se a voz do MiMo falhar, usa a do Google local
                 runOnUiThread(() -> speakWithGoogle(text));
             }
         });
     }
 
-    private void playAudioBytes(byte[] audioBytes) {
+    private void playAudioBytes(byte[] audioBytes, String extension) {
         try {
             stopSpeaking();
 
-            File temp = new File(getCacheDir(), "mimo_voice.wav");
+            File temp = new File(getCacheDir(), "mimo_voice." + extension);
             FileOutputStream fos = new FileOutputStream(temp);
             fos.write(audioBytes);
             fos.close();
@@ -438,11 +487,10 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Voz do Google (com tom mais grave se voz masculina) ----------
+    // ---------- Voz do Google local (com tom mais grave se voz masculina) ----------
     private void speakWithGoogle(String text) {
         if (ttsReady && tts != null) {
             if (store.isGoogleMaleVoice()) {
-                // Tom ligeiramente mais grave para soar masculino
                 tts.setPitch(0.85f);
             } else {
                 tts.setPitch(1.0f);
