@@ -1,0 +1,506 @@
+package com.supermimo.app;
+
+import android.content.Intent;
+import android.graphics.Rect;
+import android.media.MediaPlayer;
+import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Super MiMo — Tela 2: Espaco de Conversa.
+ * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo.
+ * Mantem todo o cerebro do app: memoria, personalidade, voz e historico.
+ */
+public class ChatActivity extends AppCompatActivity {
+
+    private MemoryStore store;
+    private MiMoApi api;
+    private MiMoVoiceApi voiceApi;
+    private GoogleCloudVoiceApi googleCloudVoice;
+    private ChatAdapter adapter;
+
+    private RecyclerView chatList;
+    private EditText edtMessage;
+    private TextView txtTyping, txtChatStatus;
+    private View viewChatDot, viewChatDot2;
+
+    private TextToSpeech tts;
+    private MediaPlayer mediaPlayer;
+    private boolean ttsReady = false, waiting = false, avisoVozMostrado = false;
+
+    private ActivityResultLauncher<Intent> speechLauncher;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_chat);
+
+        store = new MemoryStore(this);
+        api = new MiMoApi();
+        voiceApi = new MiMoVoiceApi();
+        googleCloudVoice = new GoogleCloudVoiceApi();
+
+        chatList = findViewById(R.id.chatList);
+        edtMessage = findViewById(R.id.edtMessage);
+        txtTyping = findViewById(R.id.txtTyping);
+        txtChatStatus = findViewById(R.id.txtChatStatus);
+        viewChatDot = findViewById(R.id.viewChatDot);
+        viewChatDot2 = findViewById(R.id.viewChatDot2);
+
+        ImageView btnBack = findViewById(R.id.btnBack);
+        ImageView btnChatSearch = findViewById(R.id.btnChatSearch);
+        ImageView btnChatSettings = findViewById(R.id.btnChatSettings);
+        ImageView btnPlus = findViewById(R.id.btnPlus);
+        ImageView btnMic = findViewById(R.id.btnMic);
+        ImageView btnLive = findViewById(R.id.btnLive);
+        ImageView btnSend = findViewById(R.id.btnSend);
+
+        updateStatus();
+
+        // ---------- Conversa ----------
+        adapter = new ChatAdapter();
+        LinearLayoutManager lm = new LinearLayoutManager(this);
+        lm.setStackFromEnd(true);
+        chatList.setLayoutManager(lm);
+        chatList.setAdapter(adapter);
+        adapter.setOnAvatarClick(this::speakLastAnswer);
+
+        adapter.setMessages(store.loadChat());
+        if (adapter.getMessages().isEmpty()) {
+            addWelcomeMessage();
+        }
+        scrollToBottom();
+
+        // ---------- Voz local (reserva) ----------
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = tts.setLanguage(new Locale("pt", "BR"));
+                ttsReady = (result != TextToSpeech.LANG_MISSING_DATA
+                        && result != TextToSpeech.LANG_NOT_SUPPORTED);
+                if (ttsReady) {
+                    tts.setSpeechRate(1.0f);
+                    tts.setPitch(1.0f);
+                }
+            }
+        });
+
+        // ---------- Menu inferior ----------
+        View navBar = findViewById(R.id.navBar);
+        if (navBar != null) {
+            new NavBarHelper(this, navBar, NavBarHelper.TAB_MIMO);
+        }
+
+        // ---------- Botoes ----------
+        btnBack.setOnClickListener(v -> finish());
+        btnChatSearch.setOnClickListener(v ->
+                startActivity(new Intent(this, SearchActivity.class)));
+        btnChatSettings.setOnClickListener(v -> showChatSettings());
+        btnSend.setOnClickListener(v -> sendMessage());
+        btnMic.setOnClickListener(v -> startVoiceInput());
+        btnLive.setOnClickListener(v -> Toast.makeText(this,
+                "Conversa por voz ao vivo chega no próximo pacote", Toast.LENGTH_SHORT).show());
+        btnPlus.setOnClickListener(v -> showPlusMenu());
+
+        // ---------- Microfone ----------
+        speechLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        ArrayList<String> texts = result.getData()
+                                .getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                        if (texts != null && !texts.isEmpty()) {
+                            edtMessage.setText(texts.get(0));
+                            sendMessage();
+                        }
+                    }
+                });
+
+        // ---------- Veio um pedido pronto do painel? ----------
+        String prompt = getIntent().getStringExtra(MainActivity.EXTRA_PROMPT);
+        if (prompt != null && !prompt.isEmpty()) {
+            edtMessage.setText(prompt);
+            edtMessage.postDelayed(this::sendMessage, 350);
+        } else {
+            focusInput(true);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateStatus();
+    }
+
+    // ==================== STATUS ====================
+
+    private void updateStatus() {
+        boolean online = isOnline();
+        int dot = online ? R.drawable.bg_dot_green : R.drawable.bg_dot_gray;
+        viewChatDot.setBackgroundResource(dot);
+        viewChatDot2.setBackgroundResource(dot);
+        txtChatStatus.setText(online ? "Conectado • Ativo" : "Sem internet • Funções locais");
+    }
+
+    private boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo net = cm.getActiveNetworkInfo();
+            return net != null && net.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    // ==================== COMPLEMENTOS ====================
+
+    private void showChatSettings() {
+        String[] options = {"Perfil e ajustes do MiMo", "Limpar conversa"};
+        new AlertDialog.Builder(this)
+                .setTitle("Ajustes da conversa")
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        startActivity(new Intent(this, SettingsActivity.class));
+                    } else {
+                        confirmClearChat();
+                    }
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void confirmClearChat() {
+        new AlertDialog.Builder(this)
+                .setTitle("Limpar conversa")
+                .setMessage("Isso apaga o histórico desta conversa. Deseja continuar?")
+                .setPositiveButton("Limpar", (d, w) -> {
+                    adapter.setMessages(new ArrayList<>());
+                    store.saveChat(adapter.getMessages());
+                    addWelcomeMessage();
+                    scrollToBottom();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void showPlusMenu() {
+        String[] options = {"Câmera (chega em breve)", "Anexar arquivo (chega em breve)"};
+        new AlertDialog.Builder(this)
+                .setTitle("Adicionar")
+                .setItems(options, (d, which) ->
+                        Toast.makeText(this, options[which], Toast.LENGTH_SHORT).show())
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    // ==================== CONVERSA ====================
+
+    private void addWelcomeMessage() {
+        String name = extractName();
+        String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " Eu sou o MiMo, seu assistente pessoal.\n\n"
+                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
+                + "Quanto mais conversamos, mais eu fico do seu jeito.";
+        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
+        store.saveChat(adapter.getMessages());
+    }
+
+    private void sendMessage() {
+        String text = edtMessage.getText().toString().trim();
+        if (text.isEmpty() || waiting) {
+            return;
+        }
+
+        if (!store.hasApiKey()) {
+            Toast.makeText(this, "Configure sua chave da API no perfil", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(this, SettingsActivity.class));
+            return;
+        }
+
+        edtMessage.setText("");
+        adapter.addMessage(new MemoryStore.ChatMessage("user", text));
+        store.saveChat(adapter.getMessages());
+        scrollToBottom();
+
+        waiting = true;
+        txtTyping.setVisibility(View.VISIBLE);
+        scrollToBottom();
+
+        api.sendMessage(store.getApiKey(), buildSystemPrompt(),
+                adapter.getMessages(), new MiMoApi.Listener() {
+                    @Override
+                    public void onSuccess(String answer) {
+                        runOnUiThread(() -> {
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
+                            store.saveChat(adapter.getMessages());
+                            scrollToBottom();
+                            speak(answer);
+                            focusInput(true);
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> {
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant",
+                                    "Não consegui responder agora. " + error));
+                            scrollToBottom();
+                            focusInput(true);
+                        });
+                    }
+                });
+    }
+
+    private String buildSystemPrompt() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Seu nome e MiMo. Voce e o assistente pessoal do app Super MiMo, ")
+          .append("criado para ser prestativo, elegante, direto e caloroso. ")
+          .append("Responda sempre em portugues do Brasil, de forma clara e organizada. ")
+          .append("Use **negrito** para destaques, titulos em linhas proprias e listas com hifen. ")
+          .append("NUNCA use emojis coloridos nas respostas: no lugar deles, escreva titulos limpos em negrito. ")
+          .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
+          .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
+
+        String profile = store.getProfile();
+        if (!profile.isEmpty()) {
+            sb.append("\n\nSobre o usuario (siga sempre): ").append(profile);
+        }
+        String memory = store.getMemory();
+        if (!memory.isEmpty()) {
+            sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
+        }
+        return sb.toString();
+    }
+
+    private String extractName() {
+        String profile = store.getProfile();
+        if (profile.isEmpty()) {
+            return "";
+        }
+        try {
+            String lower = profile.toLowerCase();
+            int idx = lower.indexOf("me chamo ");
+            if (idx >= 0) {
+                String rest = profile.substring(idx + 9).trim();
+                StringBuilder name = new StringBuilder();
+                for (char c : rest.toCharArray()) {
+                    if (Character.isLetter(c)) {
+                        name.append(c);
+                    } else {
+                        break;
+                    }
+                }
+                if (name.length() > 0) {
+                    String n = name.toString();
+                    return n.substring(0, 1).toUpperCase() + n.substring(1);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    // ==================== VOZ ====================
+
+    private void speakLastAnswer() {
+        List<MemoryStore.ChatMessage> msgs = adapter.getMessages();
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            if (!"user".equals(msgs.get(i).role)) {
+                speak(msgs.get(i).text);
+                return;
+            }
+        }
+    }
+
+    private void speak(String text) {
+        if (!store.isSoundOn()) {
+            return;
+        }
+        String toSpeak = text.length() > 900 ? text.substring(0, 900) : text;
+        String mode = store.getVoiceMode();
+        if ("gcloud".equals(mode) && isOnline() && store.hasGoogleCloudKey()) {
+            speakWithGoogleCloud(toSpeak);
+        } else if ("mimo".equals(mode) && isOnline() && store.hasApiKey()) {
+            speakWithMiMoVoice(toSpeak);
+        } else {
+            speakWithGoogle(toSpeak);
+        }
+    }
+
+    private void speakWithGoogleCloud(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        googleCloudVoice.synthesize(store.getGoogleCloudKey(), clean,
+                store.getGoogleCloudVoice(), new GoogleCloudVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "mp3"));
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        if (!avisoVozMostrado) {
+                            avisoVozMostrado = true;
+                            runOnUiThread(() -> Toast.makeText(ChatActivity.this,
+                                    "Voz Google Cloud falhou — usando reserva.",
+                                    Toast.LENGTH_LONG).show());
+                        }
+                        runOnUiThread(() -> {
+                            if (store.hasApiKey() && isOnline()) {
+                                speakWithMiMoVoice(text);
+                            } else {
+                                speakWithGoogle(text);
+                            }
+                        });
+                    }
+                });
+    }
+
+    private void speakWithMiMoVoice(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        voiceApi.synthesize(store.getApiKey(), clean, store.getVoiceId(),
+                new MiMoVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "wav"));
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> speakWithGoogle(text));
+                    }
+                });
+    }
+
+    private void playAudioBytes(byte[] audioBytes, String extension) {
+        try {
+            stopSpeaking();
+            File temp = new File(getCacheDir(), "mimo_voice." + extension);
+            FileOutputStream fos = new FileOutputStream(temp);
+            fos.write(audioBytes);
+            fos.close();
+            mediaPlayer = new MediaPlayer();
+            mediaPlayer.setDataSource(temp.getAbsolutePath());
+            mediaPlayer.prepare();
+            mediaPlayer.start();
+            mediaPlayer.setOnCompletionListener(mp -> stopSpeaking());
+        } catch (Exception e) {
+            speakWithGoogle("Não consegui tocar o áudio agora.");
+        }
+    }
+
+    private void speakWithGoogle(String text) {
+        if (ttsReady && tts != null) {
+            tts.setPitch(store.isGoogleMaleVoice() ? 0.85f : 1.0f);
+            tts.setSpeechRate(1.0f);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
+        }
+    }
+
+    private void stopSpeaking() {
+        try {
+            if (mediaPlayer != null) {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.stop();
+                }
+                mediaPlayer.release();
+                mediaPlayer = null;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (tts != null) {
+                tts.stop();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ==================== MICROFONE ====================
+
+    private void startVoiceInput() {
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o MiMo");
+            speechLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Reconhecimento de voz não disponível.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ==================== FOCO E ROLAGEM ====================
+
+    private void focusInput(boolean showKeyboard) {
+        edtMessage.setFocusableInTouchMode(true);
+        edtMessage.requestFocus();
+        edtMessage.setSelection(edtMessage.getText().length());
+        if (showKeyboard) {
+            showKeyboardWithRetry(350);
+            showKeyboardWithRetry(900);
+        }
+    }
+
+    private void showKeyboardWithRetry(int delayMs) {
+        edtMessage.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && !isKeyboardVisible()) {
+                edtMessage.requestFocus();
+                imm.showSoftInput(edtMessage, 0);
+            }
+        }, delayMs);
+    }
+
+    private boolean isKeyboardVisible() {
+        View content = findViewById(android.R.id.content);
+        if (content == null) {
+            return false;
+        }
+        Rect r = new Rect();
+        content.getWindowVisibleDisplayFrame(r);
+        int screenHeight = content.getHeight();
+        return (screenHeight - r.bottom) > (screenHeight * 0.15);
+    }
+
+    private void scrollToBottom() {
+        chatList.post(() -> {
+            int count = adapter.getItemCount();
+            if (count > 0) {
+                chatList.scrollToPosition(count - 1);
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopSpeaking();
+        if (tts != null) {
+            tts.shutdown();
+        }
+        super.onDestroy();
+    }
+}
