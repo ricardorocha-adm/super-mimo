@@ -5,6 +5,7 @@ import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.view.View;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
@@ -12,6 +13,7 @@ import android.view.animation.AnimationSet;
 import android.view.animation.ScaleAnimation;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,10 +30,10 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * Tela principal do Super MiMo — nova identidade Blue Dark.
- * Mascote flutuando livre, saudacao dinamica, pilula de status,
- * O Pulso (cards), Quick Actions e conversa embutida.
- * Voz oficial do MiMo na nuvem, com reserva automatica do Google.
+ * Tela principal do Super MiMo — identidade Blue Dark.
+ * Mascote flutuando, saudacao dinamica, pilula de status,
+ * O Pulso (cards), Quick Actions e conversa embutida com rolagem automatica.
+ * Voz masculina do MiMo na nuvem, com reserva automatica do Google.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -40,6 +42,7 @@ public class MainActivity extends AppCompatActivity {
     private MiMoVoiceApi voiceApi;
     private ChatAdapter adapter;
     private RecyclerView chatList;
+    private ScrollView mainScroll;
     private EditText edtMessage;
     private TextView txtTyping;
     private TextView txtGreeting;
@@ -64,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
         voiceApi = new MiMoVoiceApi();
 
         chatList = findViewById(R.id.chatList);
+        mainScroll = findViewById(R.id.mainScroll);
         edtMessage = findViewById(R.id.edtMessage);
         txtTyping = findViewById(R.id.txtTyping);
         txtGreeting = findViewById(R.id.txtGreeting);
@@ -111,7 +115,7 @@ public class MainActivity extends AppCompatActivity {
             store.saveChat(adapter.getMessages());
         }
 
-        // ---------- Voz local (reserva) ----------
+        // ---------- Voz local (reserva, preferencialmente masculina) ----------
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -120,6 +124,9 @@ public class MainActivity extends AppCompatActivity {
                 if (ttsReady) {
                     tts.setSpeechRate(1.0f);
                     tts.setPitch(1.0f);
+                    if (store.isGoogleMaleVoice()) {
+                        applyMaleVoice();
+                    }
                 }
             }
         });
@@ -320,6 +327,7 @@ public class MainActivity extends AppCompatActivity {
         waiting = true;
         txtTyping.setVisibility(View.VISIBLE);
         txtSubtitle.setText("Pensando... 💭");
+        scrollToBottom();
 
         api.sendMessage(store.getApiKey(), buildSystemPrompt(),
                 adapter.getMessages(), new MiMoApi.Listener() {
@@ -400,7 +408,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void speakWithMiMoVoice(String text) {
         String clean = text.replaceAll("[*_#`]", "");
-        voiceApi.synthesize(store.getApiKey(), clean, new MiMoVoiceApi.VoiceListener() {
+        String voiceId = store.getVoiceId(); // "Milo" ou "Dean" (masculinas)
+        voiceApi.synthesize(store.getApiKey(), clean, voiceId, new MiMoVoiceApi.VoiceListener() {
             @Override
             public void onSuccess(byte[] audioBytes) {
                 runOnUiThread(() -> playAudioBytes(audioBytes));
@@ -433,9 +442,41 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // ---------- Voz do Google (com busca de voz masculina) ----------
     private void speakWithGoogle(String text) {
         if (ttsReady && tts != null) {
+            if (store.isGoogleMaleVoice()) {
+                applyMaleVoice();
+            }
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
+        }
+    }
+
+    private void applyMaleVoice() {
+        try {
+            java.util.Set<Voice> voices = tts.getVoices();
+            if (voices == null) {
+                return;
+            }
+            Voice bestMale = null;
+            for (Voice v : voices) {
+                String name = v.getName().toLowerCase();
+                Locale loc = v.getLocale();
+                boolean isPortuguese = loc != null
+                        && "pt".equals(loc.getLanguage());
+                boolean isMale = name.contains("male")
+                        || name.contains("#male")
+                        || name.contains("masc");
+                if (isPortuguese && isMale) {
+                    bestMale = v;
+                    break;
+                }
+            }
+            if (bestMale != null) {
+                tts.setVoice(bestMale);
+                tts.setPitch(0.95f);
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -500,6 +541,7 @@ public class MainActivity extends AppCompatActivity {
                 Toast.LENGTH_LONG).show();
     }
 
+    // ---------- Rolagem automatica para o fim da conversa ----------
     private void scrollToBottom() {
         chatList.post(() -> {
             int count = adapter.getItemCount();
@@ -507,6 +549,11 @@ public class MainActivity extends AppCompatActivity {
                 chatList.scrollToPosition(count - 1);
             }
         });
+        if (mainScroll != null) {
+            mainScroll.post(() -> mainScroll.fullScroll(View.FOCUS_DOWN));
+            mainScroll.postDelayed(() -> mainScroll.fullScroll(View.FOCUS_DOWN), 250);
+            mainScroll.postDelayed(() -> mainScroll.fullScroll(View.FOCUS_DOWN), 600);
+        }
     }
 
     @Override
