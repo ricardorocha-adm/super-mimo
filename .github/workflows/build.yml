@@ -42,7 +42,7 @@ jobs:
               rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
               echo "Icone novo do Ricardo aplicado, com respiro e em PNG verdadeiro!"
             else
-              echo "Icone novo em formato nao compativel — mantendo o icone atual (o app constroi normalmente)."
+              echo "Icone novo em formato nao compativel — mantendo o icone atual."
               rm -f app/src/main/res/drawable/ic_launcher_foreground_img.xml
             fi
           else
@@ -65,17 +65,30 @@ jobs:
             echo "Nenhuma imagem encontrada — icone pronto nao criado."
           fi
 
+      - name: Guardar assinatura do app (para atualizar por cima)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android
+            ~/.gradle
+          key: super-mimo-assinatura-v2
+          restore-keys: |
+            super-mimo-assinatura-
+            super-mimo-debug-keystore-v1
+
+      - name: Conferir assinatura (gerar se nao existir)
+        run: |
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            echo "Assinatura existente encontrada — atualizacao por cima vai funcionar!"
+          else
+            echo "Primeira vez: o Gradle vai criar a assinatura (guardada no cofre)."
+          fi
+
       - name: Incrementar versao (limpa cache do launcher)
         run: |
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"2.${{ github.run_number }}\"/" app/build.gradle
           echo "Versao atualizada para 2.${{ github.run_number }}"
-
-      - name: Guardar assinatura do app (para atualizar por cima)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android
-          key: super-mimo-debug-keystore-v1
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
