@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Voz oficial do MiMo — sintese de voz na nuvem (mimo-v2.5-tts).
- * Retorna audio WAV em base64, natural e oficial da Xiaomi.
+ * Versao com voz masculina (Milo) e instrucao forte de portugues do Brasil.
  */
 public class MiMoVoiceApi {
 
@@ -26,9 +26,9 @@ public class MiMoVoiceApi {
     private static final String ENDPOINT = "https://api.xiaomimimo.com/v1/chat/completions";
 
     /**
-     * Gera a voz natural do MiMo para o texto informado.
+     * Gera a voz natural do MiMo (masculina) para o texto informado.
      */
-    public void synthesize(String apiKey, String text, VoiceListener listener) {
+    public void synthesize(String apiKey, String text, String voiceId, VoiceListener listener) {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
@@ -37,11 +37,12 @@ public class MiMoVoiceApi {
 
                 JSONArray messages = new JSONArray();
 
-                // Recado de estilo: tom caloroso e natural
+                // Recado de estilo: portugues do Brasil, voz masculina, sem sotaque
                 JSONObject style = new JSONObject();
                 style.put("role", "user");
-                style.put("content", "Fale em portugues do Brasil, com tom caloroso, natural e agradavel, "
-                        + "como um assistente simpatico. Ritmo moderado, voz clara e suave.");
+                style.put("content", "Fale exclusivamente em portugues do Brasil, com sotaque brasileiro natural, "
+                        + "sem nenhum sotaque estrangeiro. Use voz masculina, tom caloroso, natural e agradavel, "
+                        + "como um assistente simpatico brasileiro. Ritmo moderado, diccao clara.");
                 messages.put(style);
 
                 // O texto a ser falado vai na mensagem do assistente
@@ -54,7 +55,7 @@ public class MiMoVoiceApi {
 
                 JSONObject audio = new JSONObject();
                 audio.put("format", "wav");
-                audio.put("voice", "mimo_default");
+                audio.put("voice", voiceId); // "Milo" ou "Dean" (masculinas)
                 body.put("audio", audio);
 
                 conn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
