@@ -1,25 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Paleta Blue Dark — Super MiMo v2 -->
     <color name="bg_dark">#0A0F1E</color>
-    <color name="surface_dark">#111C2E</color>
-    <color name="surface_light">#152238</color>
+    <color name="surface_dark">#121A2E</color>
+    <color name="azul">#2F7BFF</color>
     <color name="ciano">#00C2FF</color>
-    <color name="azul">#1B6EF3</color>
-    <color name="texto_claro">#EAF2FF</color>
-    <color name="texto_suave">#8FA3BF</color>
-    <color name="verde_online">#22C55E</color>
-    <color name="status_bar">#060A14</color>
-
-    <!-- Nomes legados — agora apontando para o Blue Dark -->
-    <color name="mimo_orange">#00C2FF</color>
-    <color name="mimo_orange_dark">#0095CC</color>
-    <color name="mimo_black">#EAF2FF</color>
-    <color name="mimo_gray">#8FA3BF</color>
-    <color name="background">#0A0F1E</color>
-    <color name="surface">#111C2E</color>
-    <color name="bubble_user">#1B6EF3</color>
-    <color name="bubble_mimo">#152238</color>
-    <color name="text_user">#FFFFFF</color>
-    <color name="text_mimo">#EAF2FF</color>
+    <color name="texto_claro">#F0F4FF</color>
+    <color name="texto_suave">#8A94AD</color>
 </resources>
