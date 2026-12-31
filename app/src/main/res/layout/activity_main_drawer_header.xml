@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="22dp"
+    android:paddingEnd="22dp"
+    android:paddingTop="28dp"
+    android:paddingBottom="18dp">
+
+    <ImageView
+        android:id="@+id/imgDrawerMascot"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:contentDescription="Robô Mimo"
+        android:src="@drawable/ic_mascot" />
+
+    <TextView
+        android:id="@+id/txtDrawerTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Super MiMo"
+        android:textColor="@color/texto_claro"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/txtDrawerName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Olá! 💙"
+        android:textColor="@color/ciano"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/txtDrawerTagline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="Seu assistente pessoal"
+        android:textColor="@color/texto_suave"
+        android:textSize="12sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="16dp"
+        android:background="@color/bg_dark" />
+
+</LinearLayout>
