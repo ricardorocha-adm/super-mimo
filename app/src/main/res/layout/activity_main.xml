@@ -6,7 +6,6 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- ============ CONTEUDO ROLAVEL DO PAINEL ============ -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -22,7 +21,7 @@
             android:paddingEnd="18dp"
             android:paddingBottom="18dp">
 
-            <!-- ---------- Linha 1: etiqueta + busca + perfil ---------- -->
+            <!-- Linha 1: etiqueta, busca e perfil -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -95,7 +94,7 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- ---------- Titulo ---------- -->
+            <!-- Titulo -->
             <TextView
                 android:id="@+id/txtTitle"
                 android:layout_width="match_parent"
@@ -106,7 +105,7 @@
                 android:textSize="27sp"
                 android:textStyle="bold" />
 
-            <!-- ---------- Saudacao + local + temperatura ---------- -->
+            <!-- Saudacao, local e temperatura -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -161,7 +160,7 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- ---------- Divisor ---------- -->
+            <!-- Divisor -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
@@ -169,7 +168,7 @@
                 android:layout_marginBottom="16dp"
                 android:background="@drawable/bg_divider" />
 
-            <!-- ============ CARTAO 1 — O PULSO DO MIMO ============ -->
+            <!-- Cartao 1: O Pulso do MiMo -->
             <LinearLayout
                 android:id="@+id/cardPulso"
                 style="@style/CardMimo">
@@ -232,7 +231,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ============ CARTAO 2 — AGENDA & PROXIMO PASSO ============ -->
+            <!-- Cartao 2: Agenda e Proximo Passo -->
             <LinearLayout
                 android:id="@+id/cardAgenda"
                 style="@style/CardMimo"
@@ -260,7 +259,6 @@
                     style="@style/CardText"
                     android:text="Próximo compromisso às 16:30 • 2 tarefas preparatórias" />
 
-                <!-- Caixa interna do compromisso -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -320,7 +318,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ============ CARTAO 3 — ROTINA & BEM-ESTAR ============ -->
+            <!-- Cartao 3: Rotina e Bem-estar -->
             <LinearLayout
                 android:id="@+id/cardRotina"
                 style="@style/CardMimo"
@@ -349,7 +347,6 @@
                     android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
-                    <!-- Passos -->
                     <LinearLayout
                         android:id="@+id/boxPassos"
                         android:layout_width="0dp"
@@ -395,7 +392,6 @@
                             android:src="@drawable/ic_chart_line" />
                     </LinearLayout>
 
-                    <!-- Sono -->
                     <LinearLayout
                         android:id="@+id/boxSono"
                         android:layout_width="0dp"
@@ -443,7 +439,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ============ ATALHOS RAPIDOS ============ -->
+            <!-- Atalhos rapidos -->
             <HorizontalScrollView
                 android:id="@+id/shortcutsRow"
                 android:layout_width="match_parent"
@@ -536,7 +532,7 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- ============ MENU INFERIOR (5 BOTOES + ROBO CENTRAL) ============ -->
+    <!-- Menu inferior -->
     <include
         android:id="@+id/navBar"
         layout="@layout/view_navbar" />
