@@ -15,6 +15,7 @@
         android:supportsRtl="true"
         android:theme="@style/SuperMimoTheme">
 
+        <!-- Tela 1: Painel Inicial -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -25,8 +26,14 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".SettingsActivity" />
-        <activity android:name=".SearchActivity" />
-        <activity android:name=".HistoryActivity" />
+        <!-- Tela 2: Espaco de Conversa -->
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SearchActivity" android:exported="false" />
+        <activity android:name=".HistoryActivity" android:exported="false" />
     </application>
 </manifest>
