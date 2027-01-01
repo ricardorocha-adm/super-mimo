@@ -35,13 +35,13 @@ import java.util.Locale;
  * Super MiMo — Tela 2: Espaco de Conversa.
  *
  * Cada espaco tem a propria conversa. O seletor no topo mostra o espaco
- * aberto e permite trocar na hora. O MiMo tambem sabe em que espaco esta
- * e responde levando isso em conta.
+ * aberto e permite trocar na hora, centralizado na tela.
  *
- * Versao 5.6:
- * - O cabecalho respeita a barra de status do sistema.
- * - O teclado nunca cobre a caixa de escrever: a area da conversa encolhe
- *   e a caixa sobe junto com o teclado.
+ * Versao 5.7:
+ * - Cabecalho limpo: o sinal de conexao aparece uma unica vez, na bolinha
+ *   do avatar. O texto "Conectado • Ativo" foi removido por ser redundante.
+ * - O seletor de espaco fica centralizado na tela.
+ * - O teclado nunca cobre a caixa de escrever.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -54,9 +54,9 @@ public class ChatActivity extends AppCompatActivity {
 
     private RecyclerView chatList;
     private EditText edtMessage;
-    private TextView txtTyping, txtChatStatus;
+    private TextView txtTyping;
     private TextView txtSpaceIcon, txtSpaceName;
-    private View viewChatDot, viewChatDot2, btnSpacePicker;
+    private View viewChatDot, btnSpacePicker;
     private ImageView btnSoundToggle, btnSend;
 
     private TextToSpeech tts;
@@ -79,11 +79,9 @@ public class ChatActivity extends AppCompatActivity {
         chatList = findViewById(R.id.chatList);
         edtMessage = findViewById(R.id.edtMessage);
         txtTyping = findViewById(R.id.txtTyping);
-        txtChatStatus = findViewById(R.id.txtChatStatus);
         txtSpaceIcon = findViewById(R.id.txtSpaceIcon);
         txtSpaceName = findViewById(R.id.txtSpaceName);
         viewChatDot = findViewById(R.id.viewChatDot);
-        viewChatDot2 = findViewById(R.id.viewChatDot2);
         btnSpacePicker = findViewById(R.id.btnSpacePicker);
         btnSoundToggle = findViewById(R.id.btnSoundToggle);
         btnSend = findViewById(R.id.btnSend);
@@ -346,12 +344,19 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== STATUS ====================
 
+    /**
+     * O sinal de conexao aparece uma unica vez, na bolinha do avatar.
+     * Verde quando ha internet, cinza quando nao ha.
+     */
     private void updateStatus() {
-        boolean online = isOnline();
-        int dot = online ? R.drawable.bg_dot_green : R.drawable.bg_dot_gray;
-        viewChatDot.setBackgroundResource(dot);
-        viewChatDot2.setBackgroundResource(dot);
-        txtChatStatus.setText(online ? "Conectado • Ativo" : "Sem internet • Funções locais");
+        try {
+            boolean online = isOnline();
+            if (viewChatDot != null) {
+                viewChatDot.setBackgroundResource(
+                        online ? R.drawable.bg_dot_green : R.drawable.bg_dot_gray);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private boolean isOnline() {
