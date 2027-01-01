@@ -1,13 +1,10 @@
 package com.supermimo.app;
 
-import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.text.SimpleDateFormat;
@@ -17,7 +14,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Adaptador da linha do tempo: cabecalhos de dia e cards de mensagem.
+ * Itens da linha do tempo do Super MiMo.
+ * Identidade Blue Dark: sem emojis coloridos, apenas texto limpo e icones
+ * monocromaticos definidos no layout.
  */
 public class TimelineAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
@@ -43,9 +42,11 @@ public class TimelineAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         this.listener = listener;
     }
 
-    public void setItems(List<TimelineItem> newItems) {
+    public void setItems(List<TimelineItem> list) {
         items.clear();
-        items.addAll(newItems);
+        if (list != null) {
+            items.addAll(list);
+        }
         notifyDataSetChanged();
     }
 
@@ -54,79 +55,89 @@ public class TimelineAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         return items.get(position).type;
     }
 
-    @NonNull
-    @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        LayoutInflater inflater = LayoutInflater.from(parent.getContext());
-        if (viewType == TimelineItem.TYPE_HEADER) {
-            View v = inflater.inflate(R.layout.item_timeline_header, parent, false);
-            return new HeaderHolder(v);
-        } else {
-            View v = inflater.inflate(R.layout.item_timeline_message, parent, false);
-            return new MessageHolder(v);
-        }
-    }
-
-    @Override
-    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-        TimelineItem item = items.get(position);
-
-        if (holder instanceof HeaderHolder) {
-            HeaderHolder h = (HeaderHolder) holder;
-            h.txtDay.setText(item.dayLabel);
-            h.txtCount.setText(item.count + (item.count == 1 ? " mensagem" : " mensagens"));
-        } else if (holder instanceof MessageHolder) {
-            MessageHolder m = (MessageHolder) holder;
-            Context ctx = m.itemView.getContext();
-            boolean isUser = "user".equals(item.message.role);
-
-            m.txtWho.setText(isUser ? "Você 💙" : "Mimo 🤖");
-            m.txtWho.setTextColor(ContextCompat.getColor(ctx, isUser ? R.color.ciano : R.color.azul));
-
-            if (item.message.timestamp > 0) {
-                SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
-                m.txtWhen.setText(fmt.format(new Date(item.message.timestamp)));
-                m.txtWhen.setVisibility(View.VISIBLE);
-            } else {
-                m.txtWhen.setVisibility(View.GONE);
-            }
-
-            m.txtText.setText(item.message.text);
-
-            m.itemView.setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onClick(item.chatIndex);
-                }
-            });
-        }
-    }
-
     @Override
     public int getItemCount() {
         return items.size();
     }
 
-    static class HeaderHolder extends RecyclerView.ViewHolder {
-        TextView txtDay;
-        TextView txtCount;
-
-        HeaderHolder(@NonNull View itemView) {
-            super(itemView);
-            txtDay = itemView.findViewById(R.id.txtDay);
-            txtCount = itemView.findViewById(R.id.txtCount);
+    @Override
+    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        LayoutInflater inf = LayoutInflater.from(parent.getContext());
+        if (viewType == TimelineItem.TYPE_HEADER) {
+            View v = inf.inflate(R.layout.item_timeline_header, parent, false);
+            return new HeaderVH(v);
+        } else {
+            View v = inf.inflate(R.layout.item_timeline_message, parent, false);
+            return new MessageVH(v);
         }
     }
 
-    static class MessageHolder extends RecyclerView.ViewHolder {
-        TextView txtWho;
-        TextView txtWhen;
-        TextView txtText;
+    @Override
+    public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+        TimelineItem item = items.get(position);
 
-        MessageHolder(@NonNull View itemView) {
-            super(itemView);
-            txtWho = itemView.findViewById(R.id.txtWho);
-            txtWhen = itemView.findViewById(R.id.txtWhen);
-            txtText = itemView.findViewById(R.id.txtText);
+        if (holder instanceof HeaderVH) {
+            HeaderVH h = (HeaderVH) holder;
+            h.txtDay.setText(item.dayLabel);
+            h.txtCount.setText(item.count + (item.count == 1 ? " mensagem" : " mensagens"));
+            return;
+        }
+
+        MessageVH m = (MessageVH) holder;
+        MemoryStore.ChatMessage msg = item.message;
+        boolean isUser = msg != null && "user".equals(msg.role);
+
+        m.txtAuthor.setText(isUser ? "Você" : "MiMo");
+
+        if (msg != null && msg.timestamp > 0) {
+            SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
+            m.txtTime.setText(fmt.format(new Date(msg.timestamp)));
+        } else {
+            m.txtTime.setText("");
+        }
+
+        m.txtPreview.setText(preview(msg != null ? msg.text : ""));
+
+        final int index = item.chatIndex;
+        m.itemView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onClick(index);
+            }
+        });
+    }
+
+    private String preview(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String clean = raw.replace("\n", " ").trim();
+        if (clean.length() > 120) {
+            return clean.substring(0, 120) + "...";
+        }
+        return clean;
+    }
+
+    static class HeaderVH extends RecyclerView.ViewHolder {
+        TextView txtDay;
+        TextView txtCount;
+
+        HeaderVH(View v) {
+            super(v);
+            txtDay = v.findViewById(R.id.txtDay);
+            txtCount = v.findViewById(R.id.txtDayCount);
+        }
+    }
+
+    static class MessageVH extends RecyclerView.ViewHolder {
+        TextView txtAuthor;
+        TextView txtTime;
+        TextView txtPreview;
+
+        MessageVH(View v) {
+            super(v);
+            txtAuthor = v.findViewById(R.id.txtAuthor);
+            txtTime = v.findViewById(R.id.txtTime);
+            txtPreview = v.findViewById(R.id.txtPreview);
         }
     }
 }
