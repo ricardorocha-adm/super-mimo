@@ -16,7 +16,6 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
 
 /**
  * Le os compromissos de verdade direto do calendario do celular.
@@ -25,6 +24,8 @@ import java.util.TimeZone;
  * Cuidados importantes:
  *  - compromissos de DIA INTEIRO (hospedagem, viagem, ferias) nao sao
  *    tratados como "ja passou" so porque o horario marcado e 00:00;
+ *  - compromissos que ja comecaram e ainda nao terminaram aparecem como
+ *    "acontecendo agora", e nao como um horario que ja passou;
  *  - a lista de proximos compromissos vem completa, com dia, hora e local.
  */
 public class AgendaHelper {
@@ -75,7 +76,6 @@ public class AgendaHelper {
             inicioDeHoje.set(Calendar.MILLISECOND, 0);
             long buscaDe = inicioDeHoje.getTimeInMillis();
 
-            // Quatro semanas a frente e suficiente para o painel e a conversa.
             long buscaAte = agora + (28L * 24L * 60L * 60L * 1000L);
 
             Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
@@ -103,10 +103,9 @@ public class AgendaHelper {
                     e.local = valor(cursor, CalendarContract.Instances.EVENT_LOCATION);
                     e.diaInteiro = inteiro(cursor, CalendarContract.Instances.ALL_DAY) == 1;
 
-                    // Compromisso de dia inteiro so termina no fim do dia.
                     long fimReal = e.diaInteiro ? fimDoDia(e.inicio) : e.fim;
 
-                    if (fimReal < agora) {
+                    if (fimReal > 0 && fimReal < agora) {
                         // Ja terminou de verdade: nao entra na lista de proximos.
                         continue;
                     }
@@ -122,7 +121,6 @@ public class AgendaHelper {
                 }
             }
 
-            // Alguns aparelhos nao expoem Instances: tentamos a rota classica.
             if (resultado.totalProximos == 0) {
                 buscarRotaAlternativa(context, agora, buscaAte, resultado);
             }
@@ -173,7 +171,7 @@ public class AgendaHelper {
                     e.diaInteiro = inteiro(c, CalendarContract.Events.ALL_DAY) == 1;
 
                     long fimReal = e.diaInteiro ? fimDoDia(e.inicio) : e.fim;
-                    if (fimReal < agora) {
+                    if (fimReal > 0 && fimReal < agora) {
                         continue;
                     }
 
@@ -201,7 +199,8 @@ public class AgendaHelper {
 
     /**
      * Descreve quando um compromisso acontece, em portugues natural.
-     * Exemplos: "hoje às 16:30", "amanhã às 09:00", "hoje (dia todo)", "12/01 às 14:00".
+     * Exemplos: "hoje às 16:30", "amanhã às 09:00", "hoje (dia todo)",
+     * "hoje (acontecendo agora)", "12/01 às 14:00".
      */
     public static String descreverQuando(Evento e) {
         if (e == null || e.inicio <= 0) {
@@ -214,6 +213,8 @@ public class AgendaHelper {
             SimpleDateFormat dataFmt = new SimpleDateFormat("dd/MM", ptBr);
 
             Date data = new Date(e.inicio);
+            long agora = System.currentTimeMillis();
+
             Calendar hoje = Calendar.getInstance();
             Calendar amanha = Calendar.getInstance();
             amanha.add(Calendar.DAY_OF_YEAR, 1);
@@ -232,6 +233,15 @@ public class AgendaHelper {
             if (e.diaInteiro) {
                 return dia + " (dia todo)";
             }
+
+            // Ja comecou e ainda nao terminou: e agora, nao "as 08:30".
+            boolean emAndamento = e.inicio <= agora
+                    && e.fim > e.inicio
+                    && e.fim >= agora;
+            if (emAndamento) {
+                return dia + " (acontecendo agora)";
+            }
+
             return dia + " às " + horaFmt.format(data);
         } catch (Exception ex) {
             return "";
@@ -321,16 +331,6 @@ public class AgendaHelper {
 
     /** Fuso horario atual do aparelho, em texto legivel. */
     public static String fusoHorarioAtual() {
-        try {
-            TimeZone tz = TimeZone.getDefault();
-            String nome = tz.getID();
-            String curto = tz.getDisplayName(false, TimeZone.SHORT);
-            if (curto == null || curto.isEmpty()) {
-                return nome;
-            }
-            return nome + " (" + curto + ")";
-        } catch (Exception e) {
-            return "";
-        }
+        return TimeHelper.fusoCompleto();
     }
 }
