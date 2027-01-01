@@ -69,6 +69,7 @@ jobs:
         run: |
           if [ -f "app/supermimo.keystore" ]; then
             echo "Assinatura eterna ja existe — sera reutilizada!"
+            ls -l app/supermimo.keystore
           else
             echo "Criando a assinatura eterna do Super MiMo..."
             keytool -genkeypair -v \
@@ -79,6 +80,11 @@ jobs:
               -dname "CN=Super MiMo, OU=Mimo, O=Super MiMo, L=Sao Paulo, S=SP, C=BR"
             echo "Assinatura eterna criada!"
           fi
+
+          # Confere a impressao digital da chave, para acompanhar mudancas
+          echo "Impressao digital da assinatura usada neste build:"
+          keytool -list -v -keystore app/supermimo.keystore \
+            -storepass supermimo2026 2>/dev/null | grep -E "Alias|SHA256" || true
 
       - name: Salvar assinatura eterna no repositorio
         continue-on-error: true
@@ -96,9 +102,12 @@ jobs:
 
       - name: Incrementar versao (limpa cache do launcher)
         run: |
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" app/build.gradle
-          sed -i "s/versionName \"1.0\"/versionName \"2.${{ github.run_number }}\"/" app/build.gradle
-          echo "Versao atualizada para 2.${{ github.run_number }}"
+          RUN=${{ github.run_number }}
+          sed -i "s/versionCode [0-9]*/versionCode ${RUN}/" app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"5.${RUN}\"/" app/build.gradle
+          echo "Versao atualizada para 5.${RUN} (versionCode ${RUN})"
+          echo "--- Conferindo como ficou no build.gradle ---"
+          grep -n "versionCode\|versionName" app/build.gradle
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -116,6 +125,33 @@ jobs:
         run: |
           set -o pipefail
           gradle assembleDebug --stacktrace --no-build-cache 2>&1 | tee build_log.txt
+
+      - name: Conferir a assinatura do APK gerado
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "================================================"
+          echo "====== CONFERENCIA DA ASSINATURA DO APK ========"
+          echo "================================================"
+
+          APK=$(find app/build/outputs -name "*.apk" | head -1)
+          echo "APK encontrado: $APK"
+
+          if [ -n "$APK" ]; then
+            # Ferramenta oficial do Android para conferir assinatura
+            BUILD_TOOLS=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+            APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+
+            echo "--- Quem assinou o APK ---"
+            "$APKSIGNER" verify --print-certs "$APK" || true
+
+            echo "--- Impressao digital esperada (do supermimo.keystore) ---"
+            keytool -list -v -keystore app/supermimo.keystore \
+              -storepass supermimo2026 2>/dev/null | grep SHA256 || true
+          else
+            echo "Nenhum APK encontrado para conferir."
+          fi
+          echo "================================================"
 
       - name: Mostrar erros de compilacao
         if: failure()
