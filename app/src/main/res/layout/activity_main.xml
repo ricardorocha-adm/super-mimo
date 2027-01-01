@@ -276,6 +276,17 @@
                         android:text="Desligado"
                         android:textColor="@color/texto_suave"
                         android:textSize="10sp" />
+
+                    <!-- Botao de controle do Radar: circulo com sinal de mais -->
+                    <ImageView
+                        android:id="@+id/btnRadarControl"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="10dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Controle do Radar MiMo"
+                        android:src="@drawable/ic_plus_circle"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <TextView
