@@ -31,11 +31,15 @@ import java.util.Locale;
 
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
- * Todos os avisos usam o padrao elegante do DialogHelper.
+ *
+ * A partir da versao 5.0, cada espaco tem a propria conversa. O seletor
+ * no topo mostra o espaco aberto e permite trocar na hora. O MiMo tambem
+ * sabe em que espaco esta e responde levando isso em conta.
  */
 public class ChatActivity extends AppCompatActivity {
 
     private MemoryStore store;
+    private SpaceStore spaceStore;
     private MiMoApi api;
     private MiMoVoiceApi voiceApi;
     private GoogleCloudVoiceApi googleCloudVoice;
@@ -44,7 +48,8 @@ public class ChatActivity extends AppCompatActivity {
     private RecyclerView chatList;
     private EditText edtMessage;
     private TextView txtTyping, txtChatStatus;
-    private View viewChatDot, viewChatDot2;
+    private TextView txtSpaceIcon, txtSpaceName;
+    private View viewChatDot, viewChatDot2, btnSpacePicker;
     private ImageView btnSoundToggle;
 
     private TextToSpeech tts;
@@ -59,6 +64,7 @@ public class ChatActivity extends AppCompatActivity {
         setContentView(R.layout.activity_chat);
 
         store = new MemoryStore(this);
+        spaceStore = SpaceStore.get(this);
         api = new MiMoApi();
         voiceApi = new MiMoVoiceApi();
         googleCloudVoice = new GoogleCloudVoiceApi();
@@ -67,8 +73,11 @@ public class ChatActivity extends AppCompatActivity {
         edtMessage = findViewById(R.id.edtMessage);
         txtTyping = findViewById(R.id.txtTyping);
         txtChatStatus = findViewById(R.id.txtChatStatus);
+        txtSpaceIcon = findViewById(R.id.txtSpaceIcon);
+        txtSpaceName = findViewById(R.id.txtSpaceName);
         viewChatDot = findViewById(R.id.viewChatDot);
         viewChatDot2 = findViewById(R.id.viewChatDot2);
+        btnSpacePicker = findViewById(R.id.btnSpacePicker);
         btnSoundToggle = findViewById(R.id.btnSoundToggle);
 
         ImageView btnBack = findViewById(R.id.btnBack);
@@ -78,6 +87,12 @@ public class ChatActivity extends AppCompatActivity {
         ImageView btnMic = findViewById(R.id.btnMic);
         ImageView btnLive = findViewById(R.id.btnLive);
         ImageView btnSend = findViewById(R.id.btnSend);
+
+        // Se veio um espaco escolhido, ele passa a ser o ativo.
+        String espacoPedido = getIntent().getStringExtra(SpacesActivity.EXTRA_ABRIR_ESPACO);
+        if (espacoPedido != null && !espacoPedido.isEmpty()) {
+            spaceStore.setAtivo(espacoPedido);
+        }
 
         updateStatus();
         updateSoundIcon();
@@ -89,11 +104,7 @@ public class ChatActivity extends AppCompatActivity {
         chatList.setAdapter(adapter);
         adapter.setOnAvatarClick(this::speakLastAnswer);
 
-        adapter.setMessages(store.loadChat());
-        if (adapter.getMessages().isEmpty()) {
-            addWelcomeMessage();
-        }
-        scrollToBottom();
+        carregarConversaDoEspacoAtivo();
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -123,6 +134,10 @@ public class ChatActivity extends AppCompatActivity {
                 "Conversa por voz ao vivo chega no próximo pacote", Toast.LENGTH_SHORT).show());
         btnPlus.setOnClickListener(v -> showPlusMenu());
 
+        if (btnSpacePicker != null) {
+            btnSpacePicker.setOnClickListener(v -> abrirSeletorDeEspacos());
+        }
+
         speechLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -151,6 +166,18 @@ public class ChatActivity extends AppCompatActivity {
         super.onResume();
         updateStatus();
         updateSoundIcon();
+        atualizarSeletorDeEspaco();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String espacoPedido = intent.getStringExtra(SpacesActivity.EXTRA_ABRIR_ESPACO);
+        if (espacoPedido != null && !espacoPedido.isEmpty()) {
+            spaceStore.setAtivo(espacoPedido);
+            carregarConversaDoEspacoAtivo();
+        }
     }
 
     @Override
@@ -165,6 +192,56 @@ public class ChatActivity extends AppCompatActivity {
                 AssistantHelper.showManualInstructions(this);
             }
         }
+    }
+
+    // ==================== ESPACOS ====================
+
+    /** Atualiza o seletor do topo com o espaco aberto. */
+    private void atualizarSeletorDeEspaco() {
+        try {
+            Space espaco = spaceStore.ativo();
+
+            if (txtSpaceIcon != null) {
+                txtSpaceIcon.setText(espaco.ehHub() ? "📥" : espaco.icone);
+            }
+            if (txtSpaceName != null) {
+                txtSpaceName.setText(espaco.nome);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Carrega na tela a conversa do espaco aberto. */
+    private void carregarConversaDoEspacoAtivo() {
+        try {
+            atualizarSeletorDeEspaco();
+            adapter.setMessages(store.loadChat());
+            if (adapter.getMessages().isEmpty()) {
+                addWelcomeMessage();
+            }
+            scrollToBottom();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Abre o seletor para trocar de espaco. */
+    private void abrirSeletorDeEspacos() {
+        SpaceDialogHelper.mostrar(this,
+                espaco -> {
+                    if (espaco == null) {
+                        return;
+                    }
+                    if (espaco.id.equals(spaceStore.idAtivo())) {
+                        return;
+                    }
+                    spaceStore.setAtivo(espaco.id);
+                    stopSpeaking();
+                    edtMessage.setText("");
+                    carregarConversaDoEspacoAtivo();
+                    Toast.makeText(this, "Espaço: " + espaco.nome, Toast.LENGTH_SHORT).show();
+                },
+                () -> startActivity(new Intent(this, SpaceEditActivity.class))
+        );
     }
 
     // ==================== STATUS ====================
@@ -220,10 +297,11 @@ public class ChatActivity extends AppCompatActivity {
     private void showChatSettings() {
         String[] options = {
                 "Perfil e ajustes do MiMo",
+                "Trocar de espaço",
                 "Definir como assistente do celular",
                 "Permissões do celular",
                 "Radar MiMo",
-                "Limpar conversa"
+                "Limpar conversa deste espaço"
         };
 
         DialogHelper.mostrar(this)
@@ -233,10 +311,12 @@ public class ChatActivity extends AppCompatActivity {
                     if (which == 0) {
                         startActivity(new Intent(this, SettingsActivity.class));
                     } else if (which == 1) {
-                        AssistantHelper.requestAssistantRole(this);
+                        abrirSeletorDeEspacos();
                     } else if (which == 2) {
-                        showPermissionsDialog();
+                        AssistantHelper.requestAssistantRole(this);
                     } else if (which == 3) {
+                        showPermissionsDialog();
+                    } else if (which == 4) {
                         edtMessage.setText("Como está meu Radar?");
                         sendMessage();
                     } else {
@@ -289,13 +369,16 @@ public class ChatActivity extends AppCompatActivity {
     }
 
     private void confirmClearChat() {
+        final Space espaco = spaceStore.ativo();
+
         DialogHelper.mostrar(this)
                 .icone(R.drawable.ic_history)
                 .titulo("Limpar conversa")
-                .mensagem("Isso apaga o histórico desta conversa. Deseja continuar?")
+                .mensagem("Isso apaga o histórico do espaço \"" + espaco.nome + "\".\n\n"
+                        + "Os outros espaços não serão afetados. Deseja continuar?")
                 .positivo("Limpar", () -> {
+                    store.limparConversaAtiva();
                     adapter.setMessages(new ArrayList<>());
-                    store.saveChat(adapter.getMessages());
                     addWelcomeMessage();
                     scrollToBottom();
                 })
@@ -319,12 +402,30 @@ public class ChatActivity extends AppCompatActivity {
 
     private void addWelcomeMessage() {
         String name = extractName();
-        String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " Eu sou o MiMo, seu assistente pessoal.\n\n"
-                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
-                + "Eu sei que horas são aí, como está o tempo, onde você está e o que vem pela frente na sua agenda. "
-                + "Se o Radar MiMo estiver ligado, eu também resumo suas notificações. "
-                + "Quanto mais conversamos, mais eu fico do seu jeito.";
-        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
+        Space espaco = spaceStore.ativo();
+
+        StringBuilder welcome = new StringBuilder();
+        welcome.append("Olá").append(name.isEmpty() ? "!" : ", " + name + "!");
+
+        if (espaco.ehHub()) {
+            welcome.append(" Eu sou o MiMo, seu assistente pessoal.\n\n")
+                   .append("Este é o MiMo Hub, a sua caixa de entrada: tudo chega por aqui. ")
+                   .append("Se quiser separar os assuntos, crie espaços como Trabalho ou Viagens ")
+                   .append("e cada um guarda a própria conversa.\n\n")
+                   .append("Eu sei que horas são aí, como está o tempo, onde você está e o que vem ")
+                   .append("pela frente na sua agenda. Se o Radar MiMo estiver ligado, eu também ")
+                   .append("resumo suas notificações.");
+        } else {
+            welcome.append(" Estamos no espaço ").append(espaco.icone).append(" ")
+                   .append(espaco.nome).append(".\n\n");
+            if (espaco.descricao != null && !espaco.descricao.isEmpty()) {
+                welcome.append("Aqui é o lugar de ").append(espaco.descricao).append(". ");
+            }
+            welcome.append("Tudo que conversarmos por aqui fica guardado só neste espaço, ")
+                   .append("sem misturar com os outros. Pode mandar!");
+        }
+
+        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome.toString()));
         store.saveChat(adapter.getMessages());
     }
 
@@ -514,6 +615,7 @@ public class ChatActivity extends AppCompatActivity {
                             txtTyping.setVisibility(View.GONE);
                             adapter.addMessage(new MemoryStore.ChatMessage("assistant",
                                     "Não consegui responder agora. " + error));
+                            store.saveChat(adapter.getMessages());
                             scrollToBottom();
                             focusInput(true);
                         });
@@ -627,7 +729,11 @@ public class ChatActivity extends AppCompatActivity {
           .append("com delicadeza, abrir o painel inicial do app.\n")
           .append("- Nunca mande o usuario procurar algo que nao existe no Super MiMo.\n")
           .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n")
-          .append("- Nunca calcule ou informe datas e horarios por conta propria: use apenas os dados fornecidos.\n");
+          .append("- Nunca calcule ou informe datas e horarios por conta propria: use apenas os dados fornecidos.\n")
+          .append("- O app tem espacos de conversa. O espaco principal chama-se MiMo Hub, ")
+          .append("a caixa de entrada. O usuario pode criar outros espacos por assunto, ")
+          .append("e cada espaco guarda a propria conversa.\n")
+          .append("- Se o usuario perguntar em que espaco esta, use o dado informado abaixo.\n");
 
         sb.append("\nREGRAS SOBRE NOTIFICACOES (Radar MiMo):\n")
           .append("- Ao resumir notificacoes, agrupe por aplicativo e destaque o que parece importante ou urgente.\n")
@@ -694,6 +800,26 @@ public class ChatActivity extends AppCompatActivity {
         sb.append("\nREGRA ABSOLUTA: nunca calcule datas, dias da semana ou horarios por conta propria. ")
           .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
           .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
+
+        // ----- Espaco atual -----
+        try {
+            Space espaco = spaceStore.ativo();
+            sb.append("- ESPACO DE CONVERSA ATUAL: ").append(espaco.nome);
+            if (espaco.descricao != null && !espaco.descricao.isEmpty()) {
+                sb.append(" (").append(espaco.descricao).append(")");
+            }
+            sb.append("\n");
+
+            if (espaco.ehHub()) {
+                sb.append("  Este e o MiMo Hub, a caixa de entrada geral do usuario. ")
+                  .append("Responda sobre qualquer assunto.\n");
+            } else {
+                sb.append("  Responda levando em conta o assunto deste espaco. ")
+                  .append("Esta conversa e separada das demais.\n");
+            }
+            sb.append("\n");
+        } catch (Exception ignored) {
+        }
 
         String place = store.getPlace();
         if (!place.isEmpty()) {
@@ -781,6 +907,7 @@ public class ChatActivity extends AppCompatActivity {
           .append("- Compromissos marcados como 'acontecendo agora' estao em andamento neste momento.\n")
           .append("- Se o usuario perguntar o que tem na agenda de hoje, filtre os que sao de hoje.\n")
           .append("- Use exatamente a temperatura informada acima, nunca um valor diferente.\n")
+          .append("- Leve em conta o espaco de conversa atual ao responder.\n")
           .append("- Ao falar de notificacoes, cite os aplicativos e os assuntos reais listados acima.\n")
           .append("- De atencao especial as notificacoes do sistema, que podem ser importantes.\n");
 
