@@ -8,6 +8,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -32,9 +34,13 @@ import java.util.Locale;
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
  *
- * A partir da versao 5.0, cada espaco tem a propria conversa. O seletor
- * no topo mostra o espaco aberto e permite trocar na hora. O MiMo tambem
- * sabe em que espaco esta e responde levando isso em conta.
+ * Cada espaco tem a propria conversa. O seletor no topo mostra o espaco
+ * aberto e permite trocar na hora. O MiMo tambem sabe em que espaco esta
+ * e responde levando isso em conta.
+ *
+ * A partir da versao 5.1, a caixa de escrever tem o texto em cima e os
+ * icones embaixo, com o botao de enviar dentro de um circulo ciano que
+ * acende quando existe texto para enviar.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -50,7 +56,7 @@ public class ChatActivity extends AppCompatActivity {
     private TextView txtTyping, txtChatStatus;
     private TextView txtSpaceIcon, txtSpaceName;
     private View viewChatDot, viewChatDot2, btnSpacePicker;
-    private ImageView btnSoundToggle;
+    private ImageView btnSoundToggle, btnSend;
 
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
@@ -79,6 +85,7 @@ public class ChatActivity extends AppCompatActivity {
         viewChatDot2 = findViewById(R.id.viewChatDot2);
         btnSpacePicker = findViewById(R.id.btnSpacePicker);
         btnSoundToggle = findViewById(R.id.btnSoundToggle);
+        btnSend = findViewById(R.id.btnSend);
 
         ImageView btnBack = findViewById(R.id.btnBack);
         ImageView btnChatSearch = findViewById(R.id.btnChatSearch);
@@ -86,7 +93,6 @@ public class ChatActivity extends AppCompatActivity {
         ImageView btnPlus = findViewById(R.id.btnPlus);
         ImageView btnMic = findViewById(R.id.btnMic);
         ImageView btnLive = findViewById(R.id.btnLive);
-        ImageView btnSend = findViewById(R.id.btnSend);
 
         // Se veio um espaco escolhido, ele passa a ser o ativo.
         String espacoPedido = getIntent().getStringExtra(SpacesActivity.EXTRA_ABRIR_ESPACO);
@@ -96,6 +102,7 @@ public class ChatActivity extends AppCompatActivity {
 
         updateStatus();
         updateSoundIcon();
+        configurarBotaoEnviar();
 
         adapter = new ChatAdapter();
         LinearLayoutManager lm = new LinearLayoutManager(this);
@@ -167,6 +174,7 @@ public class ChatActivity extends AppCompatActivity {
         updateStatus();
         updateSoundIcon();
         atualizarSeletorDeEspaco();
+        atualizarEstadoDoEnviar();
     }
 
     @Override
@@ -191,6 +199,54 @@ public class ChatActivity extends AppCompatActivity {
             } else {
                 AssistantHelper.showManualInstructions(this);
             }
+        }
+    }
+
+    // ==================== BOTAO DE ENVIAR ====================
+
+    /** Faz o botao de enviar acender quando existe texto e apagar quando nao existe. */
+    private void configurarBotaoEnviar() {
+        try {
+            edtMessage.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    atualizarEstadoDoEnviar();
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                }
+            });
+
+            atualizarEstadoDoEnviar();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Acende ou apaga o circulo do botao de enviar. */
+    private void atualizarEstadoDoEnviar() {
+        try {
+            if (btnSend == null || edtMessage == null) {
+                return;
+            }
+
+            boolean temTexto = edtMessage.getText() != null
+                    && !edtMessage.getText().toString().trim().isEmpty();
+
+            if (temTexto) {
+                btnSend.setBackgroundResource(R.drawable.bg_send_enabled);
+                btnSend.setAlpha(1.0f);
+                btnSend.setEnabled(true);
+            } else {
+                btnSend.setBackgroundResource(R.drawable.bg_send_disabled);
+                btnSend.setAlpha(0.85f);
+                btnSend.setEnabled(true);
+            }
+        } catch (Exception ignored) {
         }
     }
 
