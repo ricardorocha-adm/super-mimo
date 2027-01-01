@@ -9,7 +9,7 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="6dp"
-    android:paddingTop="16dp"
+    android:paddingTop="12dp"
     android:paddingEnd="6dp"
     android:paddingBottom="12dp">
 
@@ -57,34 +57,29 @@
             android:text="Espaços" />
     </LinearLayout>
 
-    <!-- Botao central: mascote MiMo com aro ciano, sem corte -->
+    <!-- Botao central: mascote MiMo, centralizado dentro da barra -->
     <LinearLayout
         android:id="@+id/navMimo"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:background="?android:attr/selectableItemBackgroundBorderless"
-        android:clipChildren="false"
-        android:clipToPadding="false"
         android:gravity="center"
         android:orientation="vertical">
 
         <FrameLayout
-            android:layout_width="58dp"
-            android:layout_height="58dp"
-            android:layout_marginTop="-16dp"
-            android:clipChildren="false"
-            android:clipToPadding="false">
+            android:layout_width="54dp"
+            android:layout_height="54dp">
 
             <View
-                android:layout_width="58dp"
-                android:layout_height="58dp"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
                 android:background="@drawable/bg_mascot_ring" />
 
             <ImageView
                 android:id="@+id/navMimoIcon"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="37dp"
+                android:layout_height="37dp"
                 android:layout_gravity="center"
                 android:contentDescription="Conversar com o MiMo"
                 android:src="@drawable/ic_mascot" />
