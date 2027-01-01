@@ -81,10 +81,9 @@ jobs:
             echo "Assinatura eterna criada!"
           fi
 
-          # Confere a impressao digital da chave, para acompanhar mudancas
           echo "Impressao digital da assinatura usada neste build:"
           keytool -list -v -keystore app/supermimo.keystore \
-            -storepass supermimo2026 2>/dev/null | grep -E "Alias|SHA256" || true
+            -storepass supermimo2026 2>/dev/null | grep -E "Alias name|SHA256" || true
 
       - name: Salvar assinatura eterna no repositorio
         continue-on-error: true
@@ -100,13 +99,28 @@ jobs:
             echo "Assinatura eterna salva no repositorio!"
           fi
 
+      # ============================================================
+      #  AQUI ESTAVA O PROBLEMA.
+      #  Agora o versionCode e a data em horas — SEMPRE crescente,
+      #  sempre maior que o anterior. O Android aceita instalar
+      #  por cima, sem desinstalar, todas as vezes.
+      # ============================================================
       - name: Incrementar versao (limpa cache do launcher)
         run: |
+          # Codigo de versao baseado na data e hora (ex: 270102143)
+          # Sempre cresce, nunca repete, nunca diminui.
+          VC=$(date -u +%y%j%H%M)
           RUN=${{ github.run_number }}
-          sed -i "s/versionCode [0-9]*/versionCode ${RUN}/" app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"5.${RUN}\"/" app/build.gradle
-          echo "Versao atualizada para 5.${RUN} (versionCode ${RUN})"
-          echo "--- Conferindo como ficou no build.gradle ---"
+          NOME="5.${RUN}"
+
+          sed -i "s/versionCode [0-9]*/versionCode ${VC}/" app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${NOME}\"/" app/build.gradle
+
+          echo "=============================================="
+          echo "  versionCode ... ${VC}"
+          echo "  versionName ... ${NOME}"
+          echo "=============================================="
+          echo "Conferindo como ficou no build.gradle:"
           grep -n "versionCode\|versionName" app/build.gradle
 
       - name: Configurar Java 17
@@ -138,16 +152,19 @@ jobs:
           echo "APK encontrado: $APK"
 
           if [ -n "$APK" ]; then
-            # Ferramenta oficial do Android para conferir assinatura
             BUILD_TOOLS=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
             APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
 
-            echo "--- Quem assinou o APK ---"
+            echo "--- Quem assinou o APK (o que vale na instalacao) ---"
             "$APKSIGNER" verify --print-certs "$APK" || true
 
             echo "--- Impressao digital esperada (do supermimo.keystore) ---"
             keytool -list -v -keystore app/supermimo.keystore \
               -storepass supermimo2026 2>/dev/null | grep SHA256 || true
+
+            echo "--- Versao gravada dentro do APK ---"
+            AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
+            "$AAPT" dump badging "$APK" 2>/dev/null | grep -E "package:|versionCode|versionName" || true
           else
             echo "Nenhum APK encontrado para conferir."
           fi
