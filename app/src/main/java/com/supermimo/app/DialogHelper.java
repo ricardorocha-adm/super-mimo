@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,8 +22,11 @@ import android.widget.TextView;
  * Todo dialogo do app nasce daqui: fundo azul profundo, borda ciana fina,
  * cantos arredondados, icone no titulo, texto com respiro e botoes pilula.
  *
- * REGRA DE COMPORTAMENTO: a caixa so fecha quando o usuario toca em um
- * botao. Clicar fora ou dentro nao fecha, para o aviso nao se perder.
+ * REGRA DE COMPORTAMENTO:
+ *  - Tocar fora da caixa NAO fecha. Assim o aviso nao se perde por engano.
+ *  - O botao "voltar" do celular fecha. E uma saida de emergencia, para
+ *    o usuario nunca ficar preso dentro de uma caixa.
+ *  - Os botoes da caixa sempre fecham.
  *
  * Uso basico:
  *
@@ -70,6 +74,7 @@ public class DialogHelper {
     private AcaoLista acaoLista;
 
     private boolean fecharAoTocarFora = false;
+    private boolean fecharNoBotaoVoltar = true;
 
     private DialogHelper(Activity activity) {
         this.activity = activity;
@@ -146,10 +151,19 @@ public class DialogHelper {
 
     /**
      * Permite fechar tocando fora da caixa.
-     * O padrao do Super MiMo e false: a caixa so fecha nos botoes.
+     * O padrao do Super MiMo e false: tocar fora nao fecha.
      */
     public DialogHelper fecharAoTocarFora(boolean valor) {
         this.fecharAoTocarFora = valor;
+        return this;
+    }
+
+    /**
+     * Permite fechar no botao "voltar" do celular.
+     * O padrao e true, para o usuario nunca ficar preso.
+     */
+    public DialogHelper fecharNoBotaoVoltar(boolean valor) {
+        this.fecharNoBotaoVoltar = valor;
         return this;
     }
 
@@ -215,13 +229,15 @@ public class DialogHelper {
 
             dialog.setContentView(raiz);
 
-            // REGRA DO APP: so fecha no botao. Clicar fora nao fecha.
-            dialog.setCancelable(fecharAoTocarFora);
+            // Tocar fora nao fecha. O botao "voltar" do celular continua funcionando,
+            // para o usuario nunca ficar preso.
+            dialog.setCancelable(fecharNoBotaoVoltar || fecharAoTocarFora);
             dialog.setCanceledOnTouchOutside(fecharAoTocarFora);
 
             Window janela = dialog.getWindow();
             if (janela != null) {
                 janela.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                janela.setGravity(Gravity.CENTER);
                 janela.setLayout(larguraDaTela(activity), ViewGroup.LayoutParams.WRAP_CONTENT);
                 janela.setDimAmount(0.72f);
             }
