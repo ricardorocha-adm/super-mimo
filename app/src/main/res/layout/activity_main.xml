@@ -94,7 +94,7 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- Titulo -->
+            <!-- Titulo e saudacao -->
             <TextView
                 android:id="@+id/txtTitle"
                 android:layout_width="match_parent"
@@ -105,67 +105,16 @@
                 android:textSize="27sp"
                 android:textStyle="bold" />
 
-            <!-- Saudacao e temperatura na mesma linha -->
-            <LinearLayout
+            <TextView
+                android:id="@+id/txtGreeting"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/txtGreeting"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Boa noite, Ricardo"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="15sp" />
-
-                <ImageView
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:layout_marginStart="10dp"
-                    android:contentDescription="Clima"
-                    android:src="@drawable/ic_weather" />
-
-                <TextView
-                    android:id="@+id/txtWeather"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="22°C"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Localizacao logo abaixo da saudacao -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
-                    android:contentDescription="Localização"
-                    android:src="@drawable/ic_pin" />
-
-                <TextView
-                    android:id="@+id/txtPlace"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="San Pedro do Atacama, Chile"
-                    android:textColor="@color/texto_suave"
-                    android:textSize="13sp" />
-            </LinearLayout>
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Bom dia, Ricardo"
+                android:textColor="@color/texto_suave"
+                android:textSize="15sp" />
 
             <!-- Divisor -->
             <View
@@ -175,10 +124,124 @@
                 android:layout_marginBottom="16dp"
                 android:background="@drawable/bg_divider" />
 
-            <!-- Cartao 1: O Pulso do MiMo -->
+            <!-- Cartao 1: Agora — data, hora, clima e localizacao -->
+            <LinearLayout
+                android:id="@+id/cardAgora"
+                style="@style/CardMimo">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription=""
+                        android:src="@drawable/ic_clock" />
+
+                    <TextView
+                        style="@style/CardTitle"
+                        android:text="Agora" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/txtHour"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="--:--"
+                        android:textColor="@color/texto_claro"
+                        android:textSize="34sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="Clima"
+                        android:src="@drawable/ic_weather" />
+
+                    <TextView
+                        android:id="@+id/txtWeather"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="--"
+                        android:textColor="@color/texto_claro"
+                        android:textSize="20sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txtDateFull"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Carregando data…"
+                    android:textColor="@color/texto_suave"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
+                        android:contentDescription="Localização"
+                        android:src="@drawable/ic_pin" />
+
+                    <TextView
+                        android:id="@+id/txtPlace"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Descobrindo sua localização…"
+                        android:textColor="@color/texto_claro"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txtWeatherDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="21dp"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/texto_suave"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Cartao 2: O Pulso do MiMo -->
             <LinearLayout
                 android:id="@+id/cardPulso"
-                style="@style/CardMimo">
+                style="@style/CardMimo"
+                android:layout_marginTop="14dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -238,7 +301,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Cartao 2: Agenda e Proximo Passo -->
+            <!-- Cartao 3: Agenda e Proximo Passo -->
             <LinearLayout
                 android:id="@+id/cardAgenda"
                 style="@style/CardMimo"
@@ -264,7 +327,7 @@
                 <TextView
                     android:id="@+id/txtAgendaResumo"
                     style="@style/CardText"
-                    android:text="Próximo compromisso às 16:30 • 2 tarefas preparatórias" />
+                    android:text="Buscando seus compromissos" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -285,7 +348,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Passeio pelo Vale da Lua (Atacama)"
+                            android:text="Lendo sua agenda…"
                             android:textColor="@color/texto_claro"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -325,127 +388,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Cartao 3: Rotina e Bem-estar -->
-            <LinearLayout
-                android:id="@+id/cardRotina"
-                style="@style/CardMimo"
-                android:layout_marginTop="14dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription=""
-                        android:src="@drawable/ic_heart" />
-
-                    <TextView
-                        style="@style/CardTitle"
-                        android:text="Rotina &amp; Bem-estar" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <LinearLayout
-                        android:id="@+id/boxPassos"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_stat"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="12dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription=""
-                            android:src="@drawable/ic_steps" />
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/txtPassos"
-                                style="@style/StatValue"
-                                android:text="7.840" />
-
-                            <TextView
-                                style="@style/StatLabel"
-                                android:text="passos" />
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-
-                        <ImageView
-                            android:layout_width="42dp"
-                            android:layout_height="26dp"
-                            android:contentDescription=""
-                            android:src="@drawable/ic_chart_line" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/boxSono"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_stat"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="12dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription=""
-                            android:src="@drawable/ic_moon" />
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/txtSono"
-                                style="@style/StatValue"
-                                android:text="7h30" />
-
-                            <TextView
-                                style="@style/StatLabel"
-                                android:text="de sono" />
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:contentDescription=""
-                            android:src="@drawable/ic_ring_sleep" />
-                    </LinearLayout>
-                </LinearLayout>
-            </LinearLayout>
-
             <!-- Atalhos rapidos -->
             <HorizontalScrollView
                 android:id="@+id/shortcutsRow"
@@ -472,34 +414,36 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="7dp"
+                            android:layout_marginStart="8dp"
                             android:text="Organizar Dia"
                             android:textColor="@color/texto_claro"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/chipApps"
-                        style="@style/ChipLine">
+                        style="@style/ChipLine"
+                        android:layout_marginStart="10dp">
 
                         <ImageView
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:contentDescription=""
-                            android:src="@drawable/ic_phone" />
+                            android:src="@drawable/ic_apps" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="7dp"
+                            android:layout_marginStart="8dp"
                             android:text="Apps"
                             android:textColor="@color/texto_claro"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/chipFiles"
-                        style="@style/ChipLine">
+                        style="@style/ChipLine"
+                        android:layout_marginStart="10dp">
 
                         <ImageView
                             android:layout_width="16dp"
@@ -510,15 +454,16 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="7dp"
+                            android:layout_marginStart="8dp"
                             android:text="Arquivos"
                             android:textColor="@color/texto_claro"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/chipAuto"
-                        style="@style/ChipLine">
+                        style="@style/ChipLine"
+                        android:layout_marginStart="10dp">
 
                         <ImageView
                             android:layout_width="16dp"
@@ -529,10 +474,10 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="7dp"
-                            android:text="Auto"
+                            android:layout_marginStart="8dp"
+                            android:text="Automático"
                             android:textColor="@color/texto_claro"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>
