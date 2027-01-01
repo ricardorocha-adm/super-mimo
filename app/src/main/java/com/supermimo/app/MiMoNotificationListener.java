@@ -13,13 +13,14 @@ import android.service.notification.StatusBarNotification;
  * Funciona em segundo plano, capturando as notificacoes que chegam no
  * celular e entregando ao NotificationHelper, que guarda tudo aqui dentro.
  *
- * Entende melhor aplicativos de mensagem:
- *  - WhatsApp, Telegram e Instagram mandam varias notificacoes juntas,
- *    inclusive as de GRUPO, que chegam em formato diferente;
- *  - resumos sem conteudo ("3 mensagens novas") continuam sendo ignorados,
- *    porque nao ajudam em nada;
- *  - resumos com conteudo de verdade ("Joao: bora almocar?") sao guardados,
- *    com o nome do grupo junto.
+ * Captura:
+ *  - mensagens de aplicativos, inclusive de grupos, quando ha conteudo;
+ *  - notificacoes importantes do sistema, como atualizacoes de seguranca,
+ *    bateria, armazenamento e permissoes;
+ *
+ * Ignora:
+ *  - resumos genericos sem conteudo ("3 mensagens novas");
+ *  - ruido puro, como musica tocando, GPS ativo e downloads em andamento.
  *
  * Nada e enviado para a internet sem o usuario pedir.
  */
@@ -66,9 +67,8 @@ public class MiMoNotificationListener extends NotificationListenerService {
                 if (!temConteudoReal(texto)) {
                     return;
                 }
-                // Aproveita o resumo, mas deixando claro que vem de grupo.
-                if (!subtexto.isEmpty() && !titulo.contains(subtexto)) {
-                    titulo = titulo.isEmpty() ? subtexto : titulo;
+                if (!subtexto.isEmpty() && titulo.isEmpty()) {
+                    titulo = subtexto;
                 }
             }
 
@@ -76,19 +76,21 @@ public class MiMoNotificationListener extends NotificationListenerService {
                 return;
             }
 
-            // Se o app mandou um subtexto com o nome do grupo, aproveitamos.
+            // Aproveita o subtexto, que costuma trazer o nome do grupo.
             if (!subtexto.isEmpty() && !subtexto.equalsIgnoreCase(titulo)
-                    && !texto.contains(subtexto)) {
+                    && !titulo.contains(subtexto) && !texto.contains(subtexto)) {
                 titulo = titulo.isEmpty() ? subtexto : titulo + " • " + subtexto;
             }
 
-            if (NotificationHelper.deveIgnorar(pacote, titulo)) {
+            Context ctx = getApplicationContext();
+
+            if (NotificationHelper.deveIgnorar(ctx, pacote, titulo, texto)) {
                 return;
             }
 
             String nomeApp = nomeDoAplicativo(this, pacote);
 
-            NotificationHelper.guardar(getApplicationContext(), pacote, nomeApp, titulo, texto);
+            NotificationHelper.guardar(ctx, pacote, nomeApp, titulo, texto);
 
         } catch (Exception ignored) {
             // O Radar nunca pode derrubar o sistema: falhas sao silenciosas.
@@ -101,17 +103,13 @@ public class MiMoNotificationListener extends NotificationListenerService {
         // mesmo depois que o usuario limpa a barra de notificacoes.
     }
 
-    /**
-     * Escolhe o melhor texto disponivel. O texto grande costuma trazer
-     * a mensagem completa, inclusive em grupos do WhatsApp.
-     */
+    /** Escolhe o melhor texto disponivel. */
     private String melhorTexto(CharSequence simples, CharSequence grande) {
         String g = grande == null ? "" : grande.toString().trim();
         if (!g.isEmpty()) {
             return g;
         }
-        String s = simples == null ? "" : simples.toString().trim();
-        return s;
+        return simples == null ? "" : simples.toString().trim();
     }
 
     /** Devolve o primeiro texto preenchido entre varias opcoes. */
@@ -127,10 +125,7 @@ public class MiMoNotificationListener extends NotificationListenerService {
         return "";
     }
 
-    /**
-     * Verifica se o texto tem conteudo de verdade, e nao apenas
-     * avisos genericos como "3 mensagens novas".
-     */
+    /** Verifica se o texto tem conteudo de verdade. */
     private boolean temConteudoReal(String texto) {
         if (texto == null || texto.trim().isEmpty()) {
             return false;
