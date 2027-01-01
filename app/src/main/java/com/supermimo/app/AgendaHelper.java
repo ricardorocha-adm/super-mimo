@@ -18,114 +18,231 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Le os compromissos de verdade direto do calendario do celular.
- * Tudo acontece aqui dentro: nada sai do aparelho, nada vai para a internet.
+ * Ponte entre o Super MiMo e a agenda real do celular.
  *
- * Cuidados importantes:
- *  - compromissos de DIA INTEIRO (hospedagem, viagem, ferias) nao sao
- *    tratados como "ja passou" so porque o horario marcado e 00:00;
- *  - compromissos que ja comecaram e ainda nao terminaram aparecem como
- *    "acontecendo agora", e nao como um horario que ja passou;
- *  - a lista de proximos compromissos vem completa, com dia, hora e local.
+ * Le os compromissos do calendario do aparelho e organiza tudo
+ * de um jeito que o MiMo entende: proximo compromisso, lista dos
+ * proximos dias, compromissos de hoje e da semana.
+ *
+ * Tudo e lido na hora, direto do provedor de calendario do Android.
+ * Nada sai do celular.
  */
 public class AgendaHelper {
 
-    /** Um compromisso encontrado no calendario. */
+    private static final Locale PT_BR = new Locale("pt", "BR");
+
+    /** Quantos dias para frente o MiMo enxerga. */
+    private static final int DIAS_A_FRENTE = 30;
+
+    /** Janela da caixa "Sua agenda", no painel. */
+    public static final int DIAS_DA_CAIXA = 7;
+
+    /** Um compromisso da agenda do usuario. */
     public static class Evento {
         public String titulo = "";
         public String local = "";
-        public long inicio = 0;
-        public long fim = 0;
-        public boolean diaInteiro = false;
+        public long inicioMillis = 0L;
+        public long fimMillis = 0L;
+        public boolean diaTodo = false;
+
+        public Evento() {
+        }
+
+        public Evento(String titulo, String local, long inicioMillis, long fimMillis, boolean diaTodo) {
+            this.titulo = titulo == null ? "" : titulo.trim();
+            this.local = local == null ? "" : local.trim();
+            this.inicioMillis = inicioMillis;
+            this.fimMillis = fimMillis;
+            this.diaTodo = diaTodo;
+        }
     }
 
-    /** Resultado da busca na agenda. */
+    /** Resultado da consulta a agenda, com o proximo compromisso em destaque. */
     public static class ProximoResultado {
-        public Evento evento = null;
+        public Evento evento;
         public List<Evento> proximos = new ArrayList<>();
         public int totalProximos = 0;
         public boolean semPermissao = false;
         public String erro = "";
     }
 
-    /** O usuario ja deu permissao de agenda? */
-    public static boolean temPermissao(Context context) {
-        int leitura = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR);
-        return leitura == PackageManager.PERMISSION_GRANTED;
+    /** Resultado da consulta da semana, usado pela caixa da agenda. */
+    public static class SemanaResultado {
+        public List<Evento> eventos = new ArrayList<>();
+        public boolean semPermissao = false;
+        public String erro = "";
     }
 
-    /** Descobre o proximo compromisso e a lista dos proximos. */
+    // ==================== PERMISSAO ====================
+
+    public static boolean temPermissao(Context context) {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ==================== CONSULTAS ====================
+
+    /** Proximo compromisso e a lista dos que vem pela frente. */
     public static ProximoResultado buscarProximoCompromisso(Context context) {
         ProximoResultado resultado = new ProximoResultado();
+
+        List<Evento> todos = lerEventos(context, DIAS_A_FRENTE, resultado);
+
+        if (resultado.semPermissao || !resultado.erro.isEmpty()) {
+            return resultado;
+        }
+
+        long agora = System.currentTimeMillis();
+
+        // Guarda os que ainda vao acontecer, ou que estao acontecendo agora.
+        List<Evento> futuros = new ArrayList<>();
+        for (Evento e : todos) {
+            long fim = e.fimMillis > 0 ? e.fimMillis : e.inicioMillis;
+            if (fim >= agora) {
+                futuros.add(e);
+            }
+        }
+
+        ordenar(futuros);
+
+        resultado.totalProximos = futuros.size();
+
+        int limite = Math.min(8, futuros.size());
+        for (int i = 0; i < limite; i++) {
+            resultado.proximos.add(futuros.get(i));
+        }
+
+        if (!futuros.isEmpty()) {
+            resultado.evento = futuros.get(0);
+        }
+
+        return resultado;
+    }
+
+    /**
+     * Compromissos dos proximos 7 dias, usados pela caixa "Sua agenda".
+     * Inclui o que ainda esta acontecendo hoje.
+     */
+    public static SemanaResultado buscarProximosDias(Context context, int dias) {
+        SemanaResultado resultado = new SemanaResultado();
 
         if (!temPermissao(context)) {
             resultado.semPermissao = true;
             return resultado;
         }
 
-        Cursor cursor = null;
         try {
+            Calendar inicio = Calendar.getInstance();
+            zerarHora(inicio);
+
+            Calendar fim = Calendar.getInstance();
+            zerarHora(fim);
+            fim.add(Calendar.DAY_OF_YEAR, Math.max(1, dias));
+            fim.add(Calendar.MILLISECOND, -1);
+
+            List<Evento> todos = consultarIntervalo(context,
+                    inicio.getTimeInMillis(), fim.getTimeInMillis());
+
             long agora = System.currentTimeMillis();
-
-            // Comecamos a busca no inicio do dia de hoje, para nao perder
-            // compromissos de dia inteiro que ja comecaram hoje.
-            Calendar inicioDeHoje = Calendar.getInstance();
-            inicioDeHoje.set(Calendar.HOUR_OF_DAY, 0);
-            inicioDeHoje.set(Calendar.MINUTE, 0);
-            inicioDeHoje.set(Calendar.SECOND, 0);
-            inicioDeHoje.set(Calendar.MILLISECOND, 0);
-            long buscaDe = inicioDeHoje.getTimeInMillis();
-
-            long buscaAte = agora + (28L * 24L * 60L * 60L * 1000L);
-
-            Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
-            ContentUris.appendId(builder, buscaDe);
-            ContentUris.appendId(builder, buscaAte);
-
-            cursor = context.getContentResolver().query(
-                    builder.build(),
-                    new String[] {
-                            CalendarContract.Instances.TITLE,
-                            CalendarContract.Instances.BEGIN,
-                            CalendarContract.Instances.END,
-                            CalendarContract.Instances.EVENT_LOCATION,
-                            CalendarContract.Instances.ALL_DAY
-                    },
-                    null, null,
-                    CalendarContract.Instances.BEGIN + " ASC");
-
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    Evento e = new Evento();
-                    e.titulo = valor(cursor, CalendarContract.Instances.TITLE);
-                    e.inicio = longo(cursor, CalendarContract.Instances.BEGIN);
-                    e.fim = longo(cursor, CalendarContract.Instances.END);
-                    e.local = valor(cursor, CalendarContract.Instances.EVENT_LOCATION);
-                    e.diaInteiro = inteiro(cursor, CalendarContract.Instances.ALL_DAY) == 1;
-
-                    long fimReal = e.diaInteiro ? fimDoDia(e.inicio) : e.fim;
-
-                    if (fimReal > 0 && fimReal < agora) {
-                        // Ja terminou de verdade: nao entra na lista de proximos.
-                        continue;
-                    }
-
-                    resultado.totalProximos++;
-
-                    if (resultado.evento == null) {
-                        resultado.evento = e;
-                    }
-                    if (resultado.proximos.size() < 8) {
-                        resultado.proximos.add(e);
-                    }
+            for (Evento e : todos) {
+                long fimDoEvento = e.fimMillis > 0 ? e.fimMillis : e.inicioMillis;
+                if (fimDoEvento >= agora || mesmoDia(e.inicioMillis, agora)) {
+                    resultado.eventos.add(e);
                 }
             }
 
-            if (resultado.totalProximos == 0) {
-                buscarRotaAlternativa(context, agora, buscaAte, resultado);
-            }
+            ordenar(resultado.eventos);
+
         } catch (Exception e) {
             resultado.erro = "Não consegui ler sua agenda agora.";
+        }
+
+        return resultado;
+    }
+
+    // ==================== LEITURA DO CALENDARIO ====================
+
+    private static List<Evento> lerEventos(Context context, int dias, ProximoResultado resultado) {
+        List<Evento> eventos = new ArrayList<>();
+
+        if (!temPermissao(context)) {
+            resultado.semPermissao = true;
+            return eventos;
+        }
+
+        try {
+            long inicio = System.currentTimeMillis() - (12L * 60L * 60L * 1000L);
+
+            Calendar fim = Calendar.getInstance();
+            fim.add(Calendar.DAY_OF_YEAR, dias);
+
+            eventos = consultarIntervalo(context, inicio, fim.getTimeInMillis());
+
+        } catch (SecurityException e) {
+            resultado.semPermissao = true;
+        } catch (Exception e) {
+            resultado.erro = "Não consegui ler sua agenda agora.";
+        }
+
+        return eventos;
+    }
+
+    /** Consulta o provedor de calendario do Android em um intervalo. */
+    private static List<Evento> consultarIntervalo(Context context, long inicio, long fim) {
+        List<Evento> eventos = new ArrayList<>();
+        Cursor cursor = null;
+
+        try {
+            String[] projecao = {
+                    CalendarContract.Instances.TITLE,
+                    CalendarContract.Instances.EVENT_LOCATION,
+                    CalendarContract.Instances.BEGIN,
+                    CalendarContract.Instances.END,
+                    CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Instances.EVENT_ID
+            };
+
+            Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
+            ContentUris.appendId(builder, inicio);
+            ContentUris.appendId(builder, fim);
+
+            cursor = context.getContentResolver().query(
+                    builder.build(),
+                    projecao,
+                    null,
+                    null,
+                    CalendarContract.Instances.BEGIN + " ASC"
+            );
+
+            if (cursor == null) {
+                return eventos;
+            }
+
+            int iTitulo = cursor.getColumnIndex(CalendarContract.Instances.TITLE);
+            int iLocal = cursor.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION);
+            int iInicio = cursor.getColumnIndex(CalendarContract.Instances.BEGIN);
+            int iFim = cursor.getColumnIndex(CalendarContract.Instances.END);
+            int iDiaTodo = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY);
+
+            while (cursor.moveToNext()) {
+                String titulo = iTitulo >= 0 ? cursor.getString(iTitulo) : "";
+                String local = iLocal >= 0 ? cursor.getString(iLocal) : "";
+                long comeca = iInicio >= 0 ? cursor.getLong(iInicio) : 0L;
+                long termina = iFim >= 0 ? cursor.getLong(iFim) : 0L;
+                boolean diaTodo = iDiaTodo >= 0 && cursor.getInt(iDiaTodo) == 1;
+
+                if (comeca <= 0L) {
+                    continue;
+                }
+
+                if (titulo == null || titulo.trim().isEmpty()) {
+                    titulo = "Compromisso sem título";
+                }
+
+                eventos.add(new Evento(titulo, local, comeca, termina, diaTodo));
+            }
+
+        } catch (Exception ignored) {
         } finally {
             if (cursor != null) {
                 try {
@@ -135,202 +252,136 @@ public class AgendaHelper {
             }
         }
 
-        return resultado;
+        return eventos;
     }
 
-    private static void buscarRotaAlternativa(Context context, long agora, long buscaAte,
-                                              ProximoResultado resultado) {
-        Cursor c = null;
-        try {
-            String[] projecao = {
-                    CalendarContract.Events.TITLE,
-                    CalendarContract.Events.DTSTART,
-                    CalendarContract.Events.DTEND,
-                    CalendarContract.Events.EVENT_LOCATION,
-                    CalendarContract.Events.ALL_DAY
-            };
+    // ==================== DESCRICOES PARA O APP E PARA A IA ====================
 
-            String selecao = CalendarContract.Events.DELETED + " != 1"
-                    + " AND " + CalendarContract.Events.DTSTART + " >= ?"
-                    + " AND " + CalendarContract.Events.DTSTART + " <= ?";
-
-            String[] argumentos = { String.valueOf(agora - 86400000L), String.valueOf(buscaAte) };
-
-            c = context.getContentResolver().query(
-                    CalendarContract.Events.CONTENT_URI,
-                    projecao, selecao, argumentos,
-                    CalendarContract.Events.DTSTART + " ASC");
-
-            if (c != null) {
-                while (c.moveToNext()) {
-                    Evento e = new Evento();
-                    e.titulo = valor(c, CalendarContract.Events.TITLE);
-                    e.inicio = longo(c, CalendarContract.Events.DTSTART);
-                    e.fim = longo(c, CalendarContract.Events.DTEND);
-                    e.local = valor(c, CalendarContract.Events.EVENT_LOCATION);
-                    e.diaInteiro = inteiro(c, CalendarContract.Events.ALL_DAY) == 1;
-
-                    long fimReal = e.diaInteiro ? fimDoDia(e.inicio) : e.fim;
-                    if (fimReal > 0 && fimReal < agora) {
-                        continue;
-                    }
-
-                    resultado.totalProximos++;
-                    if (resultado.evento == null) {
-                        resultado.evento = e;
-                    }
-                    if (resultado.proximos.size() < 8) {
-                        resultado.proximos.add(e);
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        } finally {
-            if (c != null) {
-                try {
-                    c.close();
-                } catch (Exception ignored) {
-                }
-            }
-        }
-    }
-
-    // ==================== DESCRICOES LEGIVEIS ====================
-
-    /**
-     * Descreve quando um compromisso acontece, em portugues natural.
-     * Exemplos: "hoje às 16:30", "amanhã às 09:00", "hoje (dia todo)",
-     * "hoje (acontecendo agora)", "12/01 às 14:00".
-     */
-    public static String descreverQuando(Evento e) {
-        if (e == null || e.inicio <= 0) {
+    /** Descreve quando um compromisso acontece, em portugues natural. */
+    public static String descreverQuando(Evento evento) {
+        if (evento == null) {
             return "";
         }
-        try {
-            Locale ptBr = new Locale("pt", "BR");
-            SimpleDateFormat chaveDia = new SimpleDateFormat("yyyyMMdd", ptBr);
-            SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm", ptBr);
-            SimpleDateFormat dataFmt = new SimpleDateFormat("dd/MM", ptBr);
 
-            Date data = new Date(e.inicio);
-            long agora = System.currentTimeMillis();
+        try {
+            if (acontecendoAgora(evento)) {
+                return "acontecendo agora";
+            }
+
+            String dia = descreverDia(evento.inicioMillis);
+
+            if (evento.diaTodo) {
+                return dia + ", dia todo";
+            }
+
+            SimpleDateFormat hora = new SimpleDateFormat("HH:mm", PT_BR);
+            return dia + " às " + hora.format(new Date(evento.inicioMillis));
+
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Escreve o dia em portugues: hoje, amanha, ou a data por extenso. */
+    public static String descreverDia(long millis) {
+        try {
+            Calendar dia = Calendar.getInstance();
+            dia.setTimeInMillis(millis);
+            zerarHora(dia);
 
             Calendar hoje = Calendar.getInstance();
-            Calendar amanha = Calendar.getInstance();
-            amanha.add(Calendar.DAY_OF_YEAR, 1);
+            zerarHora(hoje);
 
-            String chaveEvento = chaveDia.format(data);
-            String dia;
+            long diferenca = (dia.getTimeInMillis() - hoje.getTimeInMillis())
+                    / (24L * 60L * 60L * 1000L);
 
-            if (chaveEvento.equals(chaveDia.format(hoje.getTime()))) {
-                dia = "hoje";
-            } else if (chaveEvento.equals(chaveDia.format(amanha.getTime()))) {
-                dia = "amanhã";
-            } else {
-                dia = dataFmt.format(data);
+            if (diferenca == 0) {
+                return "hoje";
+            }
+            if (diferenca == 1) {
+                return "amanhã";
+            }
+            if (diferenca == -1) {
+                return "ontem";
             }
 
-            if (e.diaInteiro) {
-                return dia + " (dia todo)";
-            }
+            SimpleDateFormat fmt = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
+            return fmt.format(new Date(millis));
 
-            // Ja comecou e ainda nao terminou: e agora, nao "as 08:30".
-            boolean emAndamento = e.inicio <= agora
-                    && e.fim > e.inicio
-                    && e.fim >= agora;
-            if (emAndamento) {
-                return dia + " (acontecendo agora)";
-            }
-
-            return dia + " às " + horaFmt.format(data);
-        } catch (Exception ex) {
-            return "";
+        } catch (Exception e) {
+            return "em breve";
         }
     }
 
-    /** Mantida por compatibilidade com versoes anteriores. */
-    public static String formatarQuando(long inicio, boolean diaInteiro) {
-        Evento e = new Evento();
-        e.inicio = inicio;
-        e.diaInteiro = diaInteiro;
-        return descreverQuando(e);
-    }
-
-    /**
-     * Monta uma lista em texto dos proximos compromissos,
-     * pronta para ser enviada ao MiMo responder com verdade.
-     */
+    /** Lista formatada dos compromissos, pronta para a IA ler. */
     public static String descreverLista(List<Evento> eventos) {
-        if (eventos == null || eventos.isEmpty()) {
-            return "";
-        }
         StringBuilder sb = new StringBuilder();
-        int n = 1;
-        for (Evento e : eventos) {
-            if (e == null) {
-                continue;
-            }
-            String titulo = (e.titulo == null || e.titulo.trim().isEmpty())
-                    ? "Compromisso sem título" : e.titulo.trim();
 
-            sb.append("  ").append(n).append(") ").append(titulo);
-
-            String quando = descreverQuando(e);
-            if (!quando.isEmpty()) {
-                sb.append(" — ").append(quando);
-            }
-            if (e.local != null && !e.local.trim().isEmpty()) {
-                sb.append(" — em ").append(e.local.trim());
-            }
-            sb.append("\n");
-            n++;
+        if (eventos == null || eventos.isEmpty()) {
+            return "- Nenhum compromisso encontrado.\n";
         }
+
+        for (Evento e : eventos) {
+            sb.append("- ").append(e.titulo.isEmpty() ? "Compromisso sem título" : e.titulo);
+            sb.append(" | ").append(descreverQuando(e));
+
+            if (!e.local.isEmpty()) {
+                sb.append(" | local: ").append(e.local);
+            }
+
+            if (acontecendoAgora(e)) {
+                sb.append(" | ACONTECENDO AGORA");
+            }
+
+            sb.append("\n");
+        }
+
         return sb.toString();
+    }
+
+    /** Verdadeiro quando o compromisso esta acontecendo neste momento. */
+    public static boolean acontecendoAgora(Evento evento) {
+        if (evento == null) {
+            return false;
+        }
+        try {
+            long agora = System.currentTimeMillis();
+            long fim = evento.fimMillis > 0 ? evento.fimMillis : evento.inicioMillis;
+            return evento.inicioMillis <= agora && fim >= agora;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ==================== APOIO ====================
 
-    private static long fimDoDia(long instante) {
-        Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(instante);
-        c.set(Calendar.HOUR_OF_DAY, 23);
-        c.set(Calendar.MINUTE, 59);
-        c.set(Calendar.SECOND, 59);
-        c.set(Calendar.MILLISECOND, 999);
-        return c.getTimeInMillis();
-    }
-
-    private static String valor(Cursor c, String coluna) {
+    private static void ordenar(List<Evento> eventos) {
         try {
-            int i = c.getColumnIndex(coluna);
-            if (i < 0) return "";
-            String v = c.getString(i);
-            return v == null ? "" : v;
-        } catch (Exception e) {
-            return "";
+            eventos.sort((a, b) -> Long.compare(a.inicioMillis, b.inicioMillis));
+        } catch (Exception ignored) {
         }
     }
 
-    private static long longo(Cursor c, String coluna) {
-        try {
-            int i = c.getColumnIndex(coluna);
-            return i < 0 ? 0 : c.getLong(i);
-        } catch (Exception e) {
-            return 0;
-        }
+    private static void zerarHora(Calendar c) {
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
     }
 
-    private static int inteiro(Cursor c, String coluna) {
+    private static boolean mesmoDia(long a, long b) {
         try {
-            int i = c.getColumnIndex(coluna);
-            return i < 0 ? 0 : c.getInt(i);
-        } catch (Exception e) {
-            return 0;
-        }
-    }
+            Calendar ca = Calendar.getInstance();
+            ca.setTimeInMillis(a);
+            zerarHora(ca);
 
-    /** Fuso horario atual do aparelho, em texto legivel. */
-    public static String fusoHorarioAtual() {
-        return TimeHelper.fusoCompleto();
+            Calendar cb = Calendar.getInstance();
+            cb.setTimeInMillis(b);
+            zerarHora(cb);
+
+            return ca.getTimeInMillis() == cb.getTimeInMillis();
+        } catch (Exception e) {
+            return false;
+        }
     }
 }
