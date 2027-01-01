@@ -20,6 +20,11 @@ import okhttp3.Response;
  * O cerebro: conversa com o MiMo V2.6 pela API oficial da Xiaomi.
  * O provedor fica isolado aqui — trocar de IA no futuro e so mudar
  * a BASE_URL, o MODEL e o header de autenticacao.
+ *
+ * Ajustes importantes:
+ *  - temperatura mais baixa: respostas simpaticas, porém sem invencao
+ *  - os dados REAIS do celular (data, hora, fuso, local, clima e agenda)
+ *    sao enviados em uma mensagem de sistema separada e obrigatoria
  */
 public class MiMoApi {
 
@@ -43,25 +48,44 @@ public class MiMoApi {
                 .build();
     }
 
+    /** Conversa simples, sem dados do aparelho (mantida por compatibilidade). */
+    public void sendMessage(String apiKey,
+                            String systemPrompt,
+                            List<MemoryStore.ChatMessage> history,
+                            Listener listener) {
+        sendMessage(apiKey, systemPrompt, null, history, listener);
+    }
+
     /**
      * Envia a conversa para o MiMo e devolve a resposta.
-     * O perfil e as memorias do usuario vao juntos, instruidos
-     * como mensagem de sistema — e assim que ele "conhece" voce.
+     *
+     * @param systemPrompt personalidade, perfil e memorias do usuario
+     * @param realContext  dados REAIS do celular agora (data, hora, fuso,
+     *                     local, clima e agenda). Enviado em mensagem de
+     *                     sistema propria, com prioridade maxima.
      */
     public void sendMessage(String apiKey,
                             String systemPrompt,
+                            String realContext,
                             List<MemoryStore.ChatMessage> history,
                             Listener listener) {
 
         try {
             JSONArray messages = new JSONArray();
 
-            // Instrucao de sistema: personalidade + perfil + memorias
+            // 1) Personalidade, perfil e memorias
             messages.put(new JSONObject()
                     .put("role", "system")
                     .put("content", systemPrompt));
 
-            // Historico da conversa (ultimas 20 mensagens para nao pesar)
+            // 2) Dados reais do aparelho: mensagem separada e obrigatoria
+            if (realContext != null && !realContext.trim().isEmpty()) {
+                messages.put(new JSONObject()
+                        .put("role", "system")
+                        .put("content", realContext));
+            }
+
+            // 3) Historico da conversa (ultimas 20 mensagens para nao pesar)
             int start = Math.max(0, history.size() - 20);
             for (int i = start; i < history.size(); i++) {
                 MemoryStore.ChatMessage m = history.get(i);
@@ -74,7 +98,9 @@ public class MiMoApi {
             body.put("model", MODEL);
             body.put("messages", messages);
             body.put("max_completion_tokens", 2048);
-            body.put("temperature", 1.0);
+            // Temperatura equilibrada: natural e simpatico, mas fiel aos fatos.
+            body.put("temperature", 0.4);
+            body.put("top_p", 0.9);
 
             Request request = new Request.Builder()
                     .url(BASE_URL)
@@ -120,6 +146,8 @@ public class MiMoApi {
                         JSONObject message = choices.getJSONObject(0).getJSONObject("message");
                         String answer = message.optString("content", "");
 
+                        answer = limparResposta(answer);
+
                         if (answer.trim().isEmpty()) {
                             answer = "Nao consegui formular uma resposta. Pode repetir?";
                         }
@@ -134,5 +162,34 @@ public class MiMoApi {
         } catch (JSONException e) {
             listener.onError("Erro ao montar a mensagem.");
         }
+    }
+
+    /**
+     * Limpa restos de formatacao que a tela nao desenha, como linhas
+     * separadoras "---" e cercas de codigo. O texto fica limpo e elegante.
+     */
+    private String limparResposta(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String texto = raw.replace("\r\n", "\n");
+
+        String[] linhas = texto.split("\n");
+        StringBuilder saida = new StringBuilder();
+
+        for (String linha : linhas) {
+            String t = linha.trim();
+
+            // remove cercas de codigo e separadores de markdown
+            if (t.equals("---") || t.equals("----") || t.equals("-----")
+                    || t.equals("***") || t.equals("___")
+                    || t.startsWith("```")) {
+                continue;
+            }
+
+            saida.append(linha).append("\n");
+        }
+
+        return saida.toString().trim();
     }
 }
