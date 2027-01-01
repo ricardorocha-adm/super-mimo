@@ -1,37 +1,41 @@
 package com.supermimo.app;
 
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.SpannableStringBuilder;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.view.Gravity;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.core.content.ContextCompat;
 
-import java.util.ArrayList;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Busca global nas conversas do Super MiMo.
- * Filtra em tempo real, destaca a palavra encontrada
- * e mostra o contexto completo de cada resultado.
+ * Busca nas conversas do Super MiMo.
+ * Identidade Blue Dark: icones monocromaticos, sem emojis coloridos.
+ * Os cartoes de resultado sao montados aqui mesmo, sem depender de outros
+ * arquivos de layout — assim o build nunca quebra por causa de um id faltando.
  */
 public class SearchActivity extends AppCompatActivity {
 
     private MemoryStore store;
     private EditText edtSearch;
-    private TextView btnClear;
     private TextView txtResultCount;
-    private TextView txtEmpty;
-    private RecyclerView listResults;
-    private SearchAdapter adapter;
-    private List<MemoryStore.ChatMessage> allMessages = new ArrayList<>();
+    private LinearLayout listResults;
+    private ImageView btnClear;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,106 +43,241 @@ public class SearchActivity extends AppCompatActivity {
         setContentView(R.layout.activity_search);
 
         store = new MemoryStore(this);
-        allMessages = store.loadChat();
 
         edtSearch = findViewById(R.id.edtSearch);
-        btnClear = findViewById(R.id.btnClear);
         txtResultCount = findViewById(R.id.txtResultCount);
-        txtEmpty = findViewById(R.id.txtEmpty);
         listResults = findViewById(R.id.listResults);
+        btnClear = findViewById(R.id.btnClearSearch);
+        ImageView btnBack = findViewById(R.id.btnSearchBack);
 
-        adapter = new SearchAdapter(index -> showContext(index));
-        listResults.setLayoutManager(new LinearLayoutManager(this));
-        listResults.setAdapter(adapter);
+        btnBack.setOnClickListener(v -> finish());
+        btnClear.setOnClickListener(v -> edtSearch.setText(""));
 
-        // Busca em tempo real enquanto digita
         edtSearch.addTextChangedListener(new TextWatcher() {
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                doSearch(s.toString());
+                search(s.toString());
             }
 
             @Override
-            public void afterTextChanged(Editable s) { }
+            public void afterTextChanged(Editable s) {
+            }
         });
 
-        btnClear.setOnClickListener(v -> edtSearch.setText(""));
-
-        // Foco + teclado abrindo direto
+        showInitialHint();
         edtSearch.requestFocus();
-        edtSearch.postDelayed(() -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.showSoftInput(edtSearch, 0);
-            }
-        }, 300);
-
-        doSearch("");
     }
 
-    // ---------- Executa a busca ----------
-    private void doSearch(String query) {
-        String q = query.trim().toLowerCase();
-        List<SearchAdapter.ResultItem> results = new ArrayList<>();
+    // ==================== BUSCA ====================
 
-        if (!q.isEmpty()) {
-            for (int i = 0; i < allMessages.size(); i++) {
-                MemoryStore.ChatMessage m = allMessages.get(i);
-                if (m.text != null && m.text.toLowerCase().contains(q)) {
-                    SearchAdapter.ResultItem item = new SearchAdapter.ResultItem();
-                    item.chatIndex = i;
-                    item.message = m;
-                    results.add(item);
-                }
+    private void search(String rawTerm) {
+        listResults.removeAllViews();
+
+        String term = rawTerm == null ? "" : rawTerm.trim();
+
+        if (term.isEmpty()) {
+            btnClear.setVisibility(View.GONE);
+            showInitialHint();
+            return;
+        }
+
+        btnClear.setVisibility(View.VISIBLE);
+
+        List<MemoryStore.ChatMessage> all;
+        try {
+            all = store.loadChat();
+        } catch (Exception e) {
+            all = null;
+        }
+
+        if (all == null || all.isEmpty()) {
+            txtResultCount.setText("Nenhum resultado para \"" + term + "\"");
+            addEmptyCard("Nenhuma conversa guardada ainda. Volte ao início e vamos começar a nossa história.");
+            return;
+        }
+
+        Locale ptBr = new Locale("pt", "BR");
+        String lowerTerm = term.toLowerCase(ptBr);
+        int found = 0;
+
+        for (int i = all.size() - 1; i >= 0; i--) {
+            MemoryStore.ChatMessage m = all.get(i);
+            if (m == null || m.text == null) {
+                continue;
+            }
+            if (cleanText(m.text).toLowerCase(ptBr).contains(lowerTerm)) {
+                addResultCard(m, term);
+                found++;
             }
         }
 
-        adapter.setResults(results, query.trim());
-
-        if (q.isEmpty()) {
-            txtResultCount.setText("");
-            txtEmpty.setText("🔍 Digite uma palavra para buscar em todas as nossas conversas!");
-            txtEmpty.setVisibility(View.VISIBLE);
-            listResults.setVisibility(View.GONE);
-        } else if (results.isEmpty()) {
-            txtResultCount.setText("Nenhum resultado para \"" + query.trim() + "\"");
-            txtEmpty.setText("Nada encontrado 😅\nTente outra palavra ou parte dela!");
-            txtEmpty.setVisibility(View.VISIBLE);
-            listResults.setVisibility(View.GONE);
+        if (found == 0) {
+            txtResultCount.setText("Nenhum resultado para \"" + term + "\"");
+            addEmptyCard("Não encontrei nada com essa palavra. Tente outro termo.");
         } else {
-            txtResultCount.setText(results.size() + (results.size() == 1 ? " resultado" : " resultados")
-                    + " para \"" + query.trim() + "\"");
-            txtEmpty.setVisibility(View.GONE);
-            listResults.setVisibility(View.VISIBLE);
+            txtResultCount.setText(found + (found == 1 ? " resultado para " : " resultados para ")
+                    + "\"" + term + "\"");
         }
     }
 
-    // ---------- Mostra o contexto completo do resultado ----------
-    private void showContext(int chatIndex) {
-        String query = edtSearch.getText().toString().trim();
-        SpannableStringBuilder sb = new SpannableStringBuilder();
+    private void showInitialHint() {
+        listResults.removeAllViews();
+        txtResultCount.setText("Digite uma palavra para começar");
 
-        int start = Math.max(0, chatIndex - 1);
-        int end = Math.min(allMessages.size() - 1, chatIndex + 1);
-
-        for (int i = start; i <= end; i++) {
-            MemoryStore.ChatMessage m = allMessages.get(i);
-            boolean isUser = "user".equals(m.role);
-            String label = isUser ? "Você 💙:\n" : "Mimo 🤖:\n";
-            sb.append(label);
-            sb.append(SearchAdapter.highlight(m.text, query));
-            if (i < end) {
-                sb.append("\n\n──────────\n\n");
+        int total = 0;
+        try {
+            List<MemoryStore.ChatMessage> all = store.loadChat();
+            if (all != null) {
+                total = all.size();
             }
+        } catch (Exception ignored) {
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("💬 Contexto da conversa")
-                .setMessage(sb)
-                .setPositiveButton("Fechar", null)
-                .show();
+        if (total == 0) {
+            addEmptyCard("Nenhuma conversa guardada ainda. Volte ao início e vamos começar a nossa história.");
+        } else {
+            addEmptyCard("Você tem " + total
+                    + (total == 1 ? " mensagem guardada" : " mensagens guardadas")
+                    + " nas nossas conversas.");
+        }
+    }
+
+    // ==================== MONTAGEM DOS CARTOES ====================
+
+    private void addResultCard(MemoryStore.ChatMessage m, String term) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.bg_card);
+        card.setPadding(dp(15), dp(12), dp(15), dp(12));
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardLp.bottomMargin = dp(10);
+        card.setLayoutParams(cardLp);
+
+        // Linha de cima: quem falou e quando
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        boolean isUser = "user".equals(m.role);
+
+        TextView author = new TextView(this);
+        author.setText(isUser ? "Você" : "MiMo");
+        author.setTextSize(13);
+        author.setTypeface(null, Typeface.BOLD);
+        author.setTextColor(ContextCompat.getColor(this,
+                isUser ? R.color.ciano : R.color.texto_claro));
+        author.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView when = new TextView(this);
+        when.setText(formatDate(m.timestamp));
+        when.setTextSize(11);
+        when.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+
+        row.addView(author);
+        row.addView(when);
+
+        // Texto da mensagem, com a palavra destacada
+        TextView body = new TextView(this);
+        body.setText(highlight(cleanText(m.text), term));
+        body.setTextSize(14);
+        body.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
+        body.setLineSpacing(dp(2), 1f);
+
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = dp(6);
+        body.setLayoutParams(bodyLp);
+
+        card.addView(row);
+        card.addView(body);
+        listResults.addView(card);
+    }
+
+    private void addEmptyCard(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13);
+        tv.setGravity(Gravity.CENTER);
+        tv.setLineSpacing(dp(3), 1f);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+
+        int p = dp(22);
+        tv.setPadding(p, p, p, p);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        listResults.addView(tv);
+    }
+
+    // ==================== APOIO ====================
+
+    private String cleanText(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replace("**", "").replace("#", "").trim();
+    }
+
+    private CharSequence highlight(String text, String term) {
+        if (text == null) {
+            return "";
+        }
+        if (term == null || term.isEmpty()) {
+            return text;
+        }
+
+        Locale ptBr = new Locale("pt", "BR");
+        String lowerText = text.toLowerCase(ptBr);
+        String lowerTerm = term.toLowerCase(ptBr);
+
+        SpannableString span = new SpannableString(text);
+        int color = ContextCompat.getColor(this, R.color.ciano);
+
+        int start = 0;
+        int guard = 0;
+        while (guard < 200) {
+            guard++;
+            int idx = lowerText.indexOf(lowerTerm, start);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + lowerTerm.length();
+            span.setSpan(new ForegroundColorSpan(color), idx, end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new StyleSpan(Typeface.BOLD), idx, end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            start = end;
+        }
+        return span;
+    }
+
+    private String formatDate(long timestamp) {
+        if (timestamp <= 0) {
+            return "";
+        }
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
+            return fmt.format(new Date(timestamp));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private int dp(int value) {
+        float density = getResources().getDisplayMetrics().density;
+        return (int) (value * density + 0.5f);
     }
 }
