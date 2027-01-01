@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_event"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp">
+
+    <!-- Horario -->
+    <TextView
+        android:id="@+id/eventHour"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:text="14:00"
+        android:textColor="@color/ciano"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <!-- Titulo e local -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/eventTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:text="Reunião com a equipe"
+            android:textColor="@color/texto_claro"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/eventPlace"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="Escritório"
+            android:textColor="@color/texto_suave"
+            android:textSize="11sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Selo "Agora" -->
+    <TextView
+        android:id="@+id/eventNow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_dialog_day"
+        android:includeFontPadding="false"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:text="Agora"
+        android:textColor="@color/ciano"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Setinha -->
+    <ImageView
+        android:id="@+id/eventChevron"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:contentDescription=""
+        android:src="@drawable/ic_chevron_right" />
+</LinearLayout>
