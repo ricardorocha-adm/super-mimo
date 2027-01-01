@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/fundo"
+    android:background="@color/bg_dark"
     android:orientation="vertical">
 
     <!-- Cabecalho -->
@@ -73,7 +73,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
-            <!-- Explicacao quando so existe o Hub -->
             <TextView
                 android:id="@+id/txtSpacesHint"
                 android:layout_width="match_parent"
@@ -81,7 +80,7 @@
                 android:layout_marginTop="18dp"
                 android:lineSpacingExtra="3dp"
                 android:text="Crie espaços para separar os assuntos: trabalho, viagens, estudos. Cada um guarda a própria conversa, sem misturar com os outros."
-                android:textColor="#6E8494"
+                android:textColor="@color/texto_suave"
                 android:textSize="12sp" />
         </LinearLayout>
     </ScrollView>
@@ -108,7 +107,7 @@
             android:paddingTop="15dp"
             android:paddingBottom="15dp"
             android:text="+  Novo espaço"
-            android:textColor="#04222E"
+            android:textColor="@color/bg_dark"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -116,5 +115,5 @@
     <!-- Menu inferior -->
     <include
         android:id="@+id/navBar"
-        layout="@layout/view_nav_bar" />
+        layout="@layout/view_navbar" />
 </LinearLayout>
