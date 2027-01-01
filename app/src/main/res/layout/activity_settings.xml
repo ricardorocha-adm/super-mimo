@@ -3,7 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -25,7 +26,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="24dp"
-            android:text="Deixe o Mimo do seu jeito"
+            android:text="Deixe o MiMo do seu jeito"
             android:textColor="@color/texto_suave"
             android:textSize="14sp" />
 
@@ -40,7 +41,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🔑 Chave da API MiMo"
+                android:text="Chave da API MiMo"
                 android:textColor="@color/texto_claro"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -79,7 +80,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🗣️ Voz do Mimo"
+                android:text="Voz do MiMo"
                 android:textColor="@color/texto_claro"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -114,7 +115,7 @@
                 <RadioButton
                     android:id="@+id/radioVoiceGoogle"
                     android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                    android:layout_height="wrap_content"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
                     android:text="Voz do Google (local, offline)"
@@ -127,7 +128,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="🔑 Chave da voz Google Cloud"
+                android:text="Chave da voz Google Cloud"
                 android:textColor="@color/texto_suave"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -240,7 +241,7 @@
                 android:layout_marginTop="14dp"
                 android:backgroundTint="@color/surface_dark"
                 android:padding="12dp"
-                android:text="🔊 Testar voz selecionada"
+                android:text="Testar voz selecionada"
                 android:textAllCaps="false"
                 android:textColor="@color/ciano"
                 android:textSize="14sp" />
@@ -249,7 +250,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="A voz masculina natural (Google Cloud) é grátis até 1 milhão de caracteres por mês. Se ela falhar, o Mimo troca de voz automaticamente."
+                android:text="A voz masculina natural (Google Cloud) é grátis até 1 milhão de caracteres por mês. Se ela falhar, o MiMo troca de voz automaticamente."
                 android:textColor="@color/texto_suave"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -266,7 +267,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="👤 Sobre você"
+                android:text="Sobre você"
                 android:textColor="@color/texto_claro"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -299,7 +300,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🧠 Memórias e preferências"
+                android:text="Memórias e preferências"
                 android:textColor="@color/texto_claro"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -333,15 +334,17 @@
             android:textColor="#FFFFFF"
             android:textSize="16sp" />
 
-        <!-- Status -->
+        <!-- Status: aparece apenas quando ha algo a dizer -->
         <TextView
             android:id="@+id/txtStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:gravity="center"
+            android:text=""
             android:textColor="@color/ciano"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 </ScrollView>
