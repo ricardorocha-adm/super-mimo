@@ -1,6 +1,8 @@
 package com.supermimo.app;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,31 +10,32 @@ import android.view.animation.AlphaAnimation;
 import android.view.animation.AnimationSet;
 import android.view.animation.TranslateAnimation;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
+import androidx.core.app.ActivityCompat;
 
 import java.util.Calendar;
 
 /**
  * Super MiMo — Tela 1: Painel Inicial.
- * Tela apenas de leitura rapida e comandos de um toque: aqui nao ha chat.
+ * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Os numeros exibidos (notificacoes, agenda, passos e sono) sao SIMULADOS
- * e realistas, conforme combinado: primeiro validamos o visual, e as
- * integracoes reais com o aparelho entram na etapa seguinte.
+ * Localizacao e clima agora sao REAIS:
+ * usam o GPS do aparelho e a Open-Meteo (gratuita e sem chave).
+ * Se algo falhar, o MiMo mostra o ultimo dado guardado, sem inventar nada.
+ * Os demais cartoes (pulso, agenda, passos e sono) seguem simulados
+ * e serao conectados ao aparelho nas proximas etapas.
  */
 public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_PROMPT = "prompt_inicial";
+    private static final int REQUEST_LOCAL = 1201;
 
     private MemoryStore store;
 
-    // ----- Dados simulados (serao substituidos por dados reais) -----
-    private static final String SIM_LOCAL = "San Pedro do Atacama, Chile";
-    private static final String SIM_CLIMA = "22°C";
+    // ----- Dados ainda simulados (proximas etapas) -----
     private static final String SIM_PULSO = "3 notificações importantes resumidas • Tudo em dia por aqui";
     private static final String SIM_AGENDA = "Próximo compromisso às 16:30 • 2 tarefas preparatórias";
     private static final String SIM_EVENTO = "Passeio pelo Vale da Lua (Atacama)";
@@ -41,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String SIM_SONO = "7h30";
 
     private View statusDot, agendaTrack, agendaFill;
+    private TextView txtStatusPill, txtGreeting, txtPlace, txtWeather;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,28 +57,23 @@ public class MainActivity extends AppCompatActivity {
         agendaTrack = findViewById(R.id.agendaProgressTrack);
         agendaFill = findViewById(R.id.agendaProgressFill);
 
-        TextView txtStatusPill = findViewById(R.id.txtStatusPill);
-        TextView txtGreeting = findViewById(R.id.txtGreeting);
-        TextView txtPlace = findViewById(R.id.txtPlace);
-        TextView txtWeather = findViewById(R.id.txtWeather);
+        txtStatusPill = findViewById(R.id.txtStatusPill);
+        txtGreeting = findViewById(R.id.txtGreeting);
+        txtPlace = findViewById(R.id.txtPlace);
+        txtWeather = findViewById(R.id.txtWeather);
+
         TextView txtPulso = findViewById(R.id.txtPulsoResumo);
         TextView txtAgenda = findViewById(R.id.txtAgendaResumo);
         TextView txtEvento = findViewById(R.id.txtEventoTitulo);
         TextView txtPassos = findViewById(R.id.txtPassos);
         TextView txtSono = findViewById(R.id.txtSono);
 
-        // ---------- Cabecalho ----------
-        if (isOnline()) {
-            statusDot.setBackgroundResource(R.drawable.bg_dot_green);
-            txtStatusPill.setText("MiMo • Conectado ao Xiaomi 17 Ultra");
-        } else {
-            statusDot.setBackgroundResource(R.drawable.bg_dot_gray);
-            txtStatusPill.setText("MiMo • Sem internet • Funções locais");
-        }
-
+        updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
-        txtPlace.setText(SIM_LOCAL);
-        txtWeather.setText(SIM_CLIMA);
+
+        // Primeiro mostramos o que ja esta guardado, depois buscamos o novo.
+        showSavedPlaceAndWeather();
+        startLocationAndWeather();
 
         // ---------- Dados simulados dos cartoes ----------
         txtPulso.setText(SIM_PULSO);
@@ -95,6 +94,11 @@ public class MainActivity extends AppCompatActivity {
 
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
+
+        // Tocar no local ou no clima atualiza na hora
+        View placeRow = findViewById(R.id.txtPlace);
+        placeRow.setOnClickListener(v -> refreshPlaceAndWeather(true));
+        txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
 
         findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
                 "Me mostre o resumo das notificações importantes de hoje."));
@@ -135,13 +139,141 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        TextView txtStatusPill = findViewById(R.id.txtStatusPill);
+        updateConnectionStatus();
+        txtGreeting.setText(buildGreeting());
+    }
+
+    // ==================== STATUS DE CONEXAO ====================
+
+    private void updateConnectionStatus() {
         if (isOnline()) {
             statusDot.setBackgroundResource(R.drawable.bg_dot_green);
             txtStatusPill.setText("MiMo • Conectado ao Xiaomi 17 Ultra");
         } else {
             statusDot.setBackgroundResource(R.drawable.bg_dot_gray);
             txtStatusPill.setText("MiMo • Sem internet • Funções locais");
+        }
+    }
+
+    // ==================== LOCALIZACAO E CLIMA ====================
+
+    /** Mostra o que ja estava guardado, para a tela nunca ficar vazia. */
+    private void showSavedPlaceAndWeather() {
+        String place = store.getPlace();
+        String weather = store.getWeather();
+
+        txtPlace.setText(place.isEmpty() ? "Descobrindo sua localização…" : place);
+        txtWeather.setText(weather.isEmpty() ? "--" : weather);
+    }
+
+    /** Pede permissao (se precisar) e busca localizacao e clima. */
+    private void startLocationAndWeather() {
+        if (LocationHelper.temPermissao(this)) {
+            refreshPlaceAndWeather(false);
+        } else {
+            txtPlace.setText("Toque para autorizar a localização");
+            txtWeather.setText("--");
+            ActivityCompat.requestPermissions(this, new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            }, REQUEST_LOCAL);
+        }
+    }
+
+    /** Busca a posicao atual e, em seguida, o clima de verdade. */
+    private void refreshPlaceAndWeather(boolean avisar) {
+        if (!LocationHelper.temPermissao(this)) {
+            txtPlace.setText("Toque para autorizar a localização");
+            ActivityCompat.requestPermissions(this, new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            }, REQUEST_LOCAL);
+            return;
+        }
+
+        txtPlace.setText("Descobrindo sua localização…");
+
+        LocationHelper.buscarLocalizacao(this, new LocationHelper.LocationListener() {
+            @Override
+            public void onLocation(double latitude, double longitude, String cidade) {
+                store.setLastCoords(latitude, longitude);
+
+                if (cidade != null && !cidade.isEmpty()) {
+                    store.setPlace(cidade);
+                    txtPlace.setText(cidade);
+                } else if (store.getPlace().isEmpty()) {
+                    txtPlace.setText("Localização encontrada");
+                } else {
+                    txtPlace.setText(store.getPlace());
+                }
+
+                buscarClima(latitude, longitude);
+            }
+
+            @Override
+            public void onError(String erro) {
+                String guardado = store.getPlace();
+                txtPlace.setText(guardado.isEmpty() ? "Localização indisponível" : guardado);
+
+                // Mesmo sem posicao nova, tentamos o clima da ultima conhecida.
+                double lat = store.getLastLat();
+                double lon = store.getLastLon();
+                if (lat != 0 || lon != 0) {
+                    buscarClima(lat, lon);
+                } else if (avisar) {
+                    txtWeather.setText("--");
+                }
+            }
+        });
+    }
+
+    private void buscarClima(double latitude, double longitude) {
+        if (!isOnline()) {
+            String guardado = store.getWeather();
+            txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
+            return;
+        }
+
+        txtWeather.setText("…");
+
+        WeatherHelper.buscarClima(latitude, longitude, new WeatherHelper.WeatherListener() {
+            @Override
+            public void onWeather(String temperatura, String descricao) {
+                store.setWeather(temperatura, descricao);
+                txtWeather.setText(temperatura);
+                txtWeather.setContentDescription("Clima: " + descricao);
+            }
+
+            @Override
+            public void onError(String erro) {
+                String guardado = store.getWeather();
+                txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode != REQUEST_LOCAL) {
+            return;
+        }
+
+        boolean concedida = false;
+        for (int r : grantResults) {
+            if (r == PackageManager.PERMISSION_GRANTED) {
+                concedida = true;
+                break;
+            }
+        }
+
+        if (concedida) {
+            refreshPlaceAndWeather(false);
+        } else {
+            txtPlace.setText("Localização não autorizada");
+            txtWeather.setText("--");
         }
     }
 
@@ -185,7 +317,6 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) {
             }
         }
-        // Dado simulado: usado enquanto o perfil nao informa o nome.
         return "Ricardo";
     }
 
