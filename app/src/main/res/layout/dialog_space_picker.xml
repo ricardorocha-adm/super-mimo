@@ -106,7 +106,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="11dp"
             android:text="+ Novo espaço"
-            android:textColor="#04222E"
+            android:textColor="@color/bg_dark"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
