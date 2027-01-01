@@ -16,6 +16,8 @@ import java.util.List;
  *
  * A partir da versao 5.0, cada espaco tem a propria conversa. A conversa
  * antiga do app e movida sozinha para o MiMo Hub na primeira abertura.
+ *
+ * Cada mensagem guarda o papel (user ou assistant), o texto e o horario.
  */
 public class MemoryStore {
 
@@ -184,14 +186,24 @@ public class MemoryStore {
     /**
      * Uma mensagem da conversa.
      * role: "user" ou "assistant".
+     * text: o conteudo da mensagem.
+     * timestamp: instante em que a mensagem foi criada.
      */
     public static class ChatMessage {
         public String role;
         public String text;
+        public long timestamp;
 
         public ChatMessage(String role, String text) {
             this.role = role;
             this.text = text;
+            this.timestamp = System.currentTimeMillis();
+        }
+
+        public ChatMessage(String role, String text, long timestamp) {
+            this.role = role;
+            this.text = text;
+            this.timestamp = timestamp;
         }
     }
 
@@ -222,7 +234,10 @@ public class MemoryStore {
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                messages.add(new ChatMessage(o.getString("role"), o.getString("text")));
+                messages.add(new ChatMessage(
+                        o.optString("role", "assistant"),
+                        o.optString("text", ""),
+                        o.optLong("timestamp", 0L)));
             }
         } catch (Exception ignored) {
         }
@@ -238,6 +253,7 @@ public class MemoryStore {
                     JSONObject o = new JSONObject();
                     o.put("role", m.role);
                     o.put("text", m.text);
+                    o.put("timestamp", m.timestamp);
                     arr.put(o);
                 }
             }
@@ -292,7 +308,8 @@ public class MemoryStore {
 
     /**
      * Move a conversa que existia antes dos espacos para dentro do MiMo Hub.
-     * Acontece uma unica vez, sozinha. Nada se perde.
+     * Acontece uma unica vez, sozinha. Nada se perde. As mensagens antigas
+     * que nao tinham horario recebem o horario atual.
      */
     private void migrarConversaAntiga() {
         try {
@@ -307,7 +324,23 @@ public class MemoryStore {
                 String jaExiste = prefs.getString(chaveHub, "");
 
                 if (jaExiste == null || jaExiste.isEmpty()) {
-                    prefs.edit().putString(chaveHub, antiga).apply();
+                    JSONArray entrada = new JSONArray(antiga);
+                    JSONArray saida = new JSONArray();
+                    long agora = System.currentTimeMillis();
+
+                    for (int i = 0; i < entrada.length(); i++) {
+                        JSONObject o = entrada.optJSONObject(i);
+                        if (o == null) {
+                            continue;
+                        }
+                        JSONObject novo = new JSONObject();
+                        novo.put("role", o.optString("role", "assistant"));
+                        novo.put("text", o.optString("text", ""));
+                        novo.put("timestamp", o.optLong("timestamp", agora));
+                        saida.put(novo);
+                    }
+
+                    prefs.edit().putString(chaveHub, saida.toString()).apply();
                 }
 
                 prefs.edit().remove("chat_history").apply();
@@ -331,6 +364,7 @@ public class MemoryStore {
         public String spaceIcone = "\uD83D\uDCE5";
         public String role = "assistant";
         public String text = "";
+        public long timestamp = 0L;
         public int indice = 0;
 
         public TrechoConversa() {
@@ -362,6 +396,7 @@ public class MemoryStore {
                         t.spaceIcone = s.icone;
                         t.role = m.role;
                         t.text = m.text;
+                        t.timestamp = m.timestamp;
                         t.indice = i;
                         encontrados.add(t);
                     }
