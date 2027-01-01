@@ -23,6 +23,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SuperMiMo">
 
+        <!-- Tela 1: painel inicial -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -33,12 +34,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Tela 2: espaco de conversa -->
         <activity
             android:name=".ChatActivity"
             android:exported="true"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize">
-
-            <!-- Permite que o Super MiMo seja escolhido como assistente digital do celular -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -49,15 +49,24 @@
             </intent-filter>
         </activity>
 
+        <!-- Tela 3: linha do tempo das conversas -->
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Busca dentro da conversa -->
         <activity
             android:name=".SearchActivity"
             android:exported="false" />
 
+        <!-- Perfil, chaves de API e vozes -->
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Porta de entrada quando o MiMo e chamado como assistente -->
         <activity
             android:name=".AssistantActivity"
             android:exported="true"
