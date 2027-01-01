@@ -10,8 +10,8 @@ android {
         applicationId "com.supermimo.app"
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName "4.0"
+        versionCode 14
+        versionName "4.2"
     }
 
     // Assinatura eterna: usa o arquivo guardado na pasta do app
