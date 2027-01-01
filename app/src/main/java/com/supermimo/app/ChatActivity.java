@@ -38,9 +38,10 @@ import java.util.Locale;
  * aberto e permite trocar na hora. O MiMo tambem sabe em que espaco esta
  * e responde levando isso em conta.
  *
- * A partir da versao 5.1, a caixa de escrever tem o texto em cima e os
- * icones embaixo, com o botao de enviar dentro de um circulo ciano que
- * acende quando existe texto para enviar.
+ * Versao 5.6:
+ * - O cabecalho respeita a barra de status do sistema.
+ * - O teclado nunca cobre a caixa de escrever: a area da conversa encolhe
+ *   e a caixa sobe junto com o teclado.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -87,12 +88,44 @@ public class ChatActivity extends AppCompatActivity {
         btnSoundToggle = findViewById(R.id.btnSoundToggle);
         btnSend = findViewById(R.id.btnSend);
 
-        ImageView btnBack = findViewById(R.id.btnBack);
-        ImageView btnChatSearch = findViewById(R.id.btnChatSearch);
-        ImageView btnChatSettings = findViewById(R.id.btnChatSettings);
-        ImageView btnPlus = findViewById(R.id.btnPlus);
-        ImageView btnMic = findViewById(R.id.btnMic);
-        ImageView btnLive = findViewById(R.id.btnLive);
+        View navBar = findViewById(R.id.navBar);
+        View composerArea = findViewById(R.id.composerArea);
+        View chatRoot = findViewById(R.id.chatRoot);
+
+        // Teclado e barra de status:
+        // no Android 11+, medimos o teclado de verdade e aplicamos o espaco
+        // exato no fundo do layout. Assim a caixa de escrever sempre aparece
+        // acima do teclado, e o cabecalho fica abaixo da barra do sistema.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            getWindow().setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+            getWindow().setDecorFitsSystemWindows(false);
+
+            chatRoot.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets barras = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars());
+                android.graphics.Insets teclado = insets.getInsets(
+                        android.view.WindowInsets.Type.ime());
+                boolean tecladoAberto = insets.isVisible(
+                        android.view.WindowInsets.Type.ime());
+
+                view.setPadding(barras.left, barras.top, barras.right,
+                        Math.max(barras.bottom, teclado.bottom));
+
+                // Enquanto digita, o menu inferior sai para dar espaco ao texto.
+                if (navBar != null) {
+                    navBar.setVisibility(tecladoAberto ? View.GONE : View.VISIBLE);
+                }
+                if (tecladoAberto) {
+                    chatList.post(this::scrollToBottom);
+                }
+                return insets;
+            });
+            chatRoot.requestApplyInsets();
+        } else {
+            getWindow().setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
 
         // Se veio um espaco escolhido, ele passa a ser o ativo.
         String espacoPedido = getIntent().getStringExtra(SpacesActivity.EXTRA_ABRIR_ESPACO);
@@ -125,25 +158,36 @@ public class ChatActivity extends AppCompatActivity {
             }
         });
 
-        View navBar = findViewById(R.id.navBar);
         if (navBar != null) {
             new NavBarHelper(this, navBar, NavBarHelper.TAB_MIMO);
         }
 
-        btnBack.setOnClickListener(v -> finish());
+        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         btnSoundToggle.setOnClickListener(v -> toggleSound());
-        btnChatSearch.setOnClickListener(v ->
+        findViewById(R.id.btnChatSearch).setOnClickListener(v ->
                 startActivity(new Intent(this, SearchActivity.class)));
-        btnChatSettings.setOnClickListener(v -> showChatSettings());
+        findViewById(R.id.btnChatSettings).setOnClickListener(v -> showChatSettings());
         btnSend.setOnClickListener(v -> sendMessage());
-        btnMic.setOnClickListener(v -> startVoiceInput());
-        btnLive.setOnClickListener(v -> Toast.makeText(this,
+        findViewById(R.id.btnMic).setOnClickListener(v -> startVoiceInput());
+        findViewById(R.id.btnLive).setOnClickListener(v -> Toast.makeText(this,
                 "Conversa por voz ao vivo chega no próximo pacote", Toast.LENGTH_SHORT).show());
-        btnPlus.setOnClickListener(v -> showPlusMenu());
+        findViewById(R.id.btnPlus).setOnClickListener(v -> showPlusMenu());
 
         if (btnSpacePicker != null) {
             btnSpacePicker.setOnClickListener(v -> abrirSeletorDeEspacos());
         }
+
+        // Quando o campo ganha foco, garante que a caixa de escrever fique visivel.
+        edtMessage.setOnFocusChangeListener((view, temFoco) -> {
+            if (temFoco && composerArea != null) {
+                composerArea.postDelayed(() -> {
+                    composerArea.requestRectangleOnScreen(
+                            new Rect(0, 0, composerArea.getWidth(), composerArea.getHeight()),
+                            true);
+                    scrollToBottom();
+                }, 200);
+            }
+        });
 
         speechLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
@@ -340,10 +384,10 @@ public class ChatActivity extends AppCompatActivity {
             return;
         }
         if (store.isSoundOn()) {
-            btnSoundToggle.setImageResource(R.drawable.ic_volume_on);
+            btnSoundToggle.setImageResource(R.drawable.ic_sound_on);
             btnSoundToggle.setAlpha(1.0f);
         } else {
-            btnSoundToggle.setImageResource(R.drawable.ic_volume_off);
+            btnSoundToggle.setImageResource(R.drawable.ic_sound_off);
             btnSoundToggle.setAlpha(0.75f);
         }
     }
