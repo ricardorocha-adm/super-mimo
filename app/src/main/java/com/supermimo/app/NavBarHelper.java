@@ -13,8 +13,8 @@ import androidx.core.content.ContextCompat;
  * Inicio • Espacos • [MiMo central] • Agentes • Historico
  * Ilumina em ciano apenas a aba ativa e navega entre as telas.
  *
- * Espacos e Agentes ainda nao existem: em vez de abrir uma tela,
- * mostram um aviso elegante no padrao do app.
+ * A partir da versao 5.0, o botao Espacos abre a tela de verdade.
+ * Agentes ainda mostra um aviso elegante, que sai no proximo pacote.
  */
 public class NavBarHelper {
 
@@ -66,15 +66,11 @@ public class NavBarHelper {
             }
         });
 
-        navSpaces.setOnClickListener(v -> DialogHelper.mostrar(activity)
-                .icone(R.drawable.ic_folder)
-                .titulo("Espaços")
-                .mensagem("Em breve você vai poder organizar as conversas por assunto: "
-                        + "trabalho, viagens, estudos, projetos.\n\n"
-                        + "Cada espaço terá sua própria memória e seu próprio contexto, "
-                        + "para o MiMo entender melhor cada área da sua vida.")
-                .positivo("Entendi", null)
-                .exibir());
+        navSpaces.setOnClickListener(v -> {
+            if (current != TAB_SPACES) {
+                go(SpacesActivity.class);
+            }
+        });
 
         navMimo.setOnClickListener(v -> {
             if (current != TAB_MIMO) {
@@ -100,7 +96,9 @@ public class NavBarHelper {
 
     private void go(Class<?> target) {
         try {
-            activity.startActivity(new Intent(activity, target));
+            Intent i = new Intent(activity, target);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            activity.startActivity(i);
             activity.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         } catch (Exception e) {
             DialogHelper.mostrar(activity)
