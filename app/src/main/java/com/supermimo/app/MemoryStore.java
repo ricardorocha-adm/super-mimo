@@ -10,250 +10,376 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Guarda tudo no celular, de forma privada:
- * - chaves da API
- * - perfil e memorias do usuario
- * - historico da conversa
- * - preferencias de som e voz
- * - ultima localizacao, clima e compromisso conhecidos
+ * Memoria local do Super MiMo.
+ * Guarda: chave da API, perfil, preferencias, memorias, voz e o historico
+ * da conversa de cada espaco.
+ *
+ * A partir da versao 5.0, cada espaco tem a propria conversa. A conversa
+ * antiga do app e movida sozinha para o MiMo Hub na primeira abertura.
  */
 public class MemoryStore {
 
-    private static final String PREFS = "super_mimo_prefs";
-    private static final String KEY_API = "api_key";
-    private static final String KEY_PROFILE = "user_profile";
-    private static final String KEY_MEMORY = "long_term_memory";
-    private static final String KEY_CHAT = "chat_history";
-    private static final String KEY_SOUND = "sound_on";
-    private static final String KEY_VOICE = "voice_mode";
-    private static final String KEY_VOICE_ID = "voice_id";
-    private static final String KEY_GOOGLE_MALE = "google_male_voice";
-    private static final String KEY_GCLOUD_KEY = "gcloud_key";
-    private static final String KEY_GCLOUD_VOICE = "gcloud_voice";
-    private static final String KEY_PLACE = "last_place";
-    private static final String KEY_WEATHER = "last_weather";
-    private static final String KEY_WEATHER_DESC = "last_weather_desc";
-    private static final String KEY_LAT = "last_lat";
-    private static final String KEY_LON = "last_lon";
-    private static final String KEY_EVENTO_TITULO = "next_event_title";
-    private static final String KEY_EVENTO_QUANDO = "next_event_when";
-    private static final String KEY_EVENTO_LOCAL = "next_event_place";
-    private static final String KEY_EVENTO_RESUMO = "next_event_summary";
-
-    public static class ChatMessage {
-        public String role;
-        public String text;
-        public long timestamp;
-
-        public ChatMessage(String role, String text) {
-            this.role = role;
-            this.text = text;
-            this.timestamp = System.currentTimeMillis();
-        }
-
-        public ChatMessage(String role, String text, long timestamp) {
-            this.role = role;
-            this.text = text;
-            this.timestamp = timestamp;
-        }
-    }
+    private static final String PREFS = "super_mimo";
 
     private final SharedPreferences prefs;
+    private final SpaceStore spaceStore;
 
     public MemoryStore(Context context) {
-        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Context app = context.getApplicationContext();
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        spaceStore = SpaceStore.get(app);
+        migrarConversaAntiga();
     }
 
-    // ---------- Chave da API MiMo ----------
+    // ==================== CHAVE DA API ====================
+
     public void setApiKey(String key) {
-        prefs.edit().putString(KEY_API, key.trim()).apply();
+        prefs.edit().putString("api_key", key == null ? "" : key.trim()).apply();
     }
 
     public String getApiKey() {
-        return prefs.getString(KEY_API, "");
+        return prefs.getString("api_key", "");
     }
 
     public boolean hasApiKey() {
         return !getApiKey().isEmpty();
     }
 
-    // ---------- Chave da voz Google Cloud ----------
+    // ==================== VOZ E SOM ====================
+
+    public void setSoundOn(boolean on) {
+        prefs.edit().putBoolean("sound_on", on).apply();
+    }
+
+    public boolean isSoundOn() {
+        return prefs.getBoolean("sound_on", true);
+    }
+
+    public void setVoiceMode(String mode) {
+        prefs.edit().putString("voice_mode", mode == null ? "google" : mode).apply();
+    }
+
+    public String getVoiceMode() {
+        return prefs.getString("voice_mode", "google");
+    }
+
+    public void setVoiceId(String voiceId) {
+        prefs.edit().putString("voice_id", voiceId == null ? "" : voiceId).apply();
+    }
+
+    public String getVoiceId() {
+        return prefs.getString("voice_id", "");
+    }
+
+    public void setGoogleMaleVoice(boolean male) {
+        prefs.edit().putBoolean("google_male_voice", male).apply();
+    }
+
+    public boolean isGoogleMaleVoice() {
+        return prefs.getBoolean("google_male_voice", true);
+    }
+
     public void setGoogleCloudKey(String key) {
-        prefs.edit().putString(KEY_GCLOUD_KEY, key.trim()).apply();
+        prefs.edit().putString("gcloud_key", key == null ? "" : key.trim()).apply();
     }
 
     public String getGoogleCloudKey() {
-        return prefs.getString(KEY_GCLOUD_KEY, "");
+        return prefs.getString("gcloud_key", "");
     }
 
     public boolean hasGoogleCloudKey() {
         return !getGoogleCloudKey().isEmpty();
     }
 
-    // ---------- Voz masculina do Google Cloud ----------
-    public void setGoogleCloudVoice(String voice) {
-        prefs.edit().putString(KEY_GCLOUD_VOICE, voice).apply();
+    public void setGoogleCloudVoice(String voiceName) {
+        prefs.edit().putString("gcloud_voice", voiceName == null ? "" : voiceName.trim()).apply();
     }
 
     public String getGoogleCloudVoice() {
-        return prefs.getString(KEY_GCLOUD_VOICE, "pt-BR-Neural2-B");
+        String v = prefs.getString("gcloud_voice", "");
+        return (v == null || v.isEmpty()) ? "pt-BR-Neural2-B" : v;
     }
 
-    // ---------- Perfil do usuario ----------
+    // ==================== PERFIL, MEMORIA E DADOS DO PAINEL ====================
+
     public void setProfile(String profile) {
-        prefs.edit().putString(KEY_PROFILE, profile.trim()).apply();
+        prefs.edit().putString("profile", profile == null ? "" : profile.trim()).apply();
     }
 
     public String getProfile() {
-        return prefs.getString(KEY_PROFILE, "");
+        return prefs.getString("profile", "");
     }
 
-    // ---------- Memorias de longo prazo ----------
     public void setMemory(String memory) {
-        prefs.edit().putString(KEY_MEMORY, memory.trim()).apply();
+        prefs.edit().putString("memory", memory == null ? "" : memory.trim()).apply();
     }
 
     public String getMemory() {
-        return prefs.getString(KEY_MEMORY, "");
+        return prefs.getString("memory", "");
     }
 
-    // ---------- Som ligado/desligado ----------
-    public void setSoundOn(boolean on) {
-        prefs.edit().putBoolean(KEY_SOUND, on).apply();
-    }
-
-    public boolean isSoundOn() {
-        return prefs.getBoolean(KEY_SOUND, true);
-    }
-
-    // ---------- Tipo de voz ----------
-    public void setVoiceMode(String mode) {
-        prefs.edit().putString(KEY_VOICE, mode).apply();
-    }
-
-    public String getVoiceMode() {
-        return prefs.getString(KEY_VOICE, "gcloud");
-    }
-
-    // ---------- Voz do MiMo ----------
-    public void setVoiceId(String id) {
-        prefs.edit().putString(KEY_VOICE_ID, id).apply();
-    }
-
-    public String getVoiceId() {
-        return prefs.getString(KEY_VOICE_ID, "Milo");
-    }
-
-    // ---------- Voz masculina do Google local ----------
-    public void setGoogleMaleVoice(boolean male) {
-        prefs.edit().putBoolean(KEY_GOOGLE_MALE, male).apply();
-    }
-
-    public boolean isGoogleMaleVoice() {
-        return prefs.getBoolean(KEY_GOOGLE_MALE, true);
-    }
-
-    // ---------- Ultima localizacao conhecida ----------
     public void setPlace(String place) {
-        prefs.edit().putString(KEY_PLACE, place == null ? "" : place.trim()).apply();
+        prefs.edit().putString("place", place == null ? "" : place.trim()).apply();
     }
 
     public String getPlace() {
-        return prefs.getString(KEY_PLACE, "");
+        return prefs.getString("place", "");
     }
 
-    public void setLastCoords(double lat, double lon) {
-        prefs.edit().putString(KEY_LAT, String.valueOf(lat)).apply();
-        prefs.edit().putString(KEY_LON, String.valueOf(lon)).apply();
-    }
-
-    public double getLastLat() {
-        try {
-            return Double.parseDouble(prefs.getString(KEY_LAT, "0"));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    public double getLastLon() {
-        try {
-            return Double.parseDouble(prefs.getString(KEY_LON, "0"));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    // ---------- Ultimo clima conhecido ----------
-    public void setWeather(String temperatura, String descricao) {
-        prefs.edit().putString(KEY_WEATHER, temperatura == null ? "" : temperatura.trim()).apply();
-        prefs.edit().putString(KEY_WEATHER_DESC, descricao == null ? "" : descricao.trim()).apply();
+    public void setWeather(String temp, String desc) {
+        prefs.edit()
+                .putString("weather_temp", temp == null ? "" : temp.trim())
+                .putString("weather_desc", desc == null ? "" : desc.trim())
+                .apply();
     }
 
     public String getWeather() {
-        return prefs.getString(KEY_WEATHER, "");
+        return prefs.getString("weather_temp", "");
     }
 
     public String getWeatherDesc() {
-        return prefs.getString(KEY_WEATHER_DESC, "");
+        return prefs.getString("weather_desc", "");
     }
 
-    // ---------- Proximo compromisso conhecido ----------
-    public void setNextEvent(String titulo, String quando, String local, String resumo) {
-        prefs.edit().putString(KEY_EVENTO_TITULO, titulo == null ? "" : titulo.trim()).apply();
-        prefs.edit().putString(KEY_EVENTO_QUANDO, quando == null ? "" : quando.trim()).apply();
-        prefs.edit().putString(KEY_EVENTO_LOCAL, local == null ? "" : local.trim()).apply();
-        prefs.edit().putString(KEY_EVENTO_RESUMO, resumo == null ? "" : resumo.trim()).apply();
+    public void setLastCoords(double lat, double lon) {
+        prefs.edit().putLong("last_lat", Double.doubleToRawLongBits(lat))
+                .putLong("last_lon", Double.doubleToRawLongBits(lon)).apply();
+    }
+
+    public double getLastLat() {
+        return Double.longBitsToDouble(prefs.getLong("last_lat", 0L));
+    }
+
+    public double getLastLon() {
+        return Double.longBitsToDouble(prefs.getLong("last_lon", 0L));
+    }
+
+    public void setNextEvent(String title, String when, String place, String summary) {
+        prefs.edit()
+                .putString("next_event_title", title == null ? "" : title)
+                .putString("next_event_when", when == null ? "" : when)
+                .putString("next_event_place", place == null ? "" : place)
+                .putString("next_event_summary", summary == null ? "" : summary)
+                .apply();
     }
 
     public String getNextEventTitle() {
-        return prefs.getString(KEY_EVENTO_TITULO, "");
+        return prefs.getString("next_event_title", "");
     }
 
     public String getNextEventWhen() {
-        return prefs.getString(KEY_EVENTO_QUANDO, "");
+        return prefs.getString("next_event_when", "");
     }
 
     public String getNextEventPlace() {
-        return prefs.getString(KEY_EVENTO_LOCAL, "");
+        return prefs.getString("next_event_place", "");
     }
 
     public String getNextEventSummary() {
-        return prefs.getString(KEY_EVENTO_RESUMO, "");
+        return prefs.getString("next_event_summary", "");
     }
 
-    // ---------- Historico da conversa ----------
-    public void saveChat(List<ChatMessage> messages) {
-        try {
-            JSONArray arr = new JSONArray();
-            for (ChatMessage m : messages) {
-                JSONObject o = new JSONObject();
-                o.put("role", m.role);
-                o.put("text", m.text);
-                o.put("timestamp", m.timestamp);
-                arr.put(o);
-            }
-            prefs.edit().putString(KEY_CHAT, arr.toString()).apply();
-        } catch (Exception ignored) {
+    // ==================== CONVERSA POR ESPACO ====================
+
+    /**
+     * Uma mensagem da conversa.
+     * role: "user" ou "assistant".
+     */
+    public static class ChatMessage {
+        public String role;
+        public String text;
+
+        public ChatMessage(String role, String text) {
+            this.role = role;
+            this.text = text;
         }
     }
 
+    /** Chave onde a conversa de um espaco fica guardada. */
+    private String chaveDaConversa(String spaceId) {
+        String id = (spaceId == null || spaceId.isEmpty()) ? Space.ID_HUB : spaceId;
+        return "chat_" + id;
+    }
+
+    /** Conversa do espaco aberto agora. */
     public List<ChatMessage> loadChat() {
+        return loadChat(spaceStore.idAtivo());
+    }
+
+    /** Guarda a conversa do espaco aberto agora. */
+    public void saveChat(List<ChatMessage> messages) {
+        saveChat(spaceStore.idAtivo(), messages);
+    }
+
+    /** Conversa de um espaco especifico. */
+    public List<ChatMessage> loadChat(String spaceId) {
         List<ChatMessage> messages = new ArrayList<>();
         try {
-            String raw = prefs.getString(KEY_CHAT, "");
-            if (raw.isEmpty()) {
+            String json = prefs.getString(chaveDaConversa(spaceId), "");
+            if (json == null || json.isEmpty()) {
                 return messages;
             }
-            JSONArray arr = new JSONArray(raw);
+            JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                messages.add(new ChatMessage(
-                        o.getString("role"),
-                        o.getString("text"),
-                        o.optLong("timestamp", 0)));
+                messages.add(new ChatMessage(o.getString("role"), o.getString("text")));
             }
         } catch (Exception ignored) {
         }
         return messages;
+    }
+
+    /** Guarda a conversa de um espaco especifico. */
+    public void saveChat(String spaceId, List<ChatMessage> messages) {
+        try {
+            JSONArray arr = new JSONArray();
+            if (messages != null) {
+                for (ChatMessage m : messages) {
+                    JSONObject o = new JSONObject();
+                    o.put("role", m.role);
+                    o.put("text", m.text);
+                    arr.put(o);
+                }
+            }
+            prefs.edit().putString(chaveDaConversa(spaceId), arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Quantas mensagens um espaco tem. */
+    public int contarMensagens(String spaceId) {
+        try {
+            String json = prefs.getString(chaveDaConversa(spaceId), "");
+            if (json == null || json.isEmpty()) {
+                return 0;
+            }
+            return new JSONArray(json).length();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Apaga a conversa de um espaco. */
+    public void limparConversa(String spaceId) {
+        prefs.edit().remove(chaveDaConversa(spaceId)).apply();
+    }
+
+    /** Apaga a conversa do espaco aberto agora. */
+    public void limparConversaAtiva() {
+        limparConversa(spaceStore.idAtivo());
+    }
+
+    /** Apaga a conversa de um espaco e o registro dele. */
+    public void apagarConversaDoEspaco(String spaceId) {
+        limparConversa(spaceId);
+    }
+
+    /** A conversa de um espaco ja teve alguma mensagem do usuario? */
+    public boolean espacoTemConversa(String spaceId) {
+        try {
+            List<ChatMessage> msgs = loadChat(spaceId);
+            for (ChatMessage m : msgs) {
+                if ("user".equals(m.role)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ==================== MIGRACAO DA CONVERSA ANTIGA ====================
+
+    /**
+     * Move a conversa que existia antes dos espacos para dentro do MiMo Hub.
+     * Acontece uma unica vez, sozinha. Nada se perde.
+     */
+    private void migrarConversaAntiga() {
+        try {
+            if (spaceStore.conversaAntigaMigrada()) {
+                return;
+            }
+
+            String antiga = prefs.getString("chat_history", "");
+
+            if (antiga != null && !antiga.isEmpty()) {
+                String chaveHub = chaveDaConversa(Space.ID_HUB);
+                String jaExiste = prefs.getString(chaveHub, "");
+
+                if (jaExiste == null || jaExiste.isEmpty()) {
+                    prefs.edit().putString(chaveHub, antiga).apply();
+                }
+
+                prefs.edit().remove("chat_history").apply();
+            }
+
+            spaceStore.marcarConversaAntigaMigrada();
+
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ==================== HISTORICO E BUSCA (TODOS OS ESPACOS) ====================
+
+    /**
+     * Um trecho de conversa encontrado em algum espaco.
+     * Usado pela tela de busca.
+     */
+    public static class TrechoConversa {
+        public String spaceId = Space.ID_HUB;
+        public String spaceNome = "MiMo Hub";
+        public String spaceIcone = "\uD83D\uDCE5";
+        public String role = "assistant";
+        public String text = "";
+        public int indice = 0;
+
+        public TrechoConversa() {
+        }
+    }
+
+    /** Procura um texto na conversa de todos os espacos. */
+    public List<TrechoConversa> buscarEmTodosOsEspacos(String termo) {
+        List<TrechoConversa> encontrados = new ArrayList<>();
+
+        if (termo == null || termo.trim().isEmpty()) {
+            return encontrados;
+        }
+
+        String alvo = termo.trim().toLowerCase();
+
+        try {
+            for (Space s : spaceStore.listar()) {
+                List<ChatMessage> msgs = loadChat(s.id);
+                for (int i = 0; i < msgs.size(); i++) {
+                    ChatMessage m = msgs.get(i);
+                    if (m == null || m.text == null) {
+                        continue;
+                    }
+                    if (m.text.toLowerCase().contains(alvo)) {
+                        TrechoConversa t = new TrechoConversa();
+                        t.spaceId = s.id;
+                        t.spaceNome = s.nome;
+                        t.spaceIcone = s.icone;
+                        t.role = m.role;
+                        t.text = m.text;
+                        t.indice = i;
+                        encontrados.add(t);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        return encontrados;
+    }
+
+    /** Apaga a conversa de todos os espacos. Usado no botao "Limpar tudo". */
+    public void limparTodasAsConversas() {
+        try {
+            for (Space s : spaceStore.listar()) {
+                limparConversa(s.id);
+            }
+        } catch (Exception ignored) {
+        }
     }
 }
