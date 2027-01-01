@@ -11,13 +11,11 @@ import java.util.List;
 
 /**
  * Guarda tudo no celular, de forma privada:
- * - chave da API MiMo
- * - chave da voz Google Cloud
- * - perfil do usuario
- * - memorias de longo prazo
- * - historico da conversa (com data e hora)
+ * - chaves da API
+ * - perfil e memorias do usuario
+ * - historico da conversa
  * - preferencias de som e voz
- * - ultima localizacao e ultimo clima conhecidos
+ * - ultima localizacao, clima e compromisso conhecidos
  */
 public class MemoryStore {
 
@@ -37,6 +35,10 @@ public class MemoryStore {
     private static final String KEY_WEATHER_DESC = "last_weather_desc";
     private static final String KEY_LAT = "last_lat";
     private static final String KEY_LON = "last_lon";
+    private static final String KEY_EVENTO_TITULO = "next_event_title";
+    private static final String KEY_EVENTO_QUANDO = "next_event_when";
+    private static final String KEY_EVENTO_LOCAL = "next_event_place";
+    private static final String KEY_EVENTO_RESUMO = "next_event_summary";
 
     public static class ChatMessage {
         public String role;
@@ -193,6 +195,30 @@ public class MemoryStore {
 
     public String getWeatherDesc() {
         return prefs.getString(KEY_WEATHER_DESC, "");
+    }
+
+    // ---------- Proximo compromisso conhecido ----------
+    public void setNextEvent(String titulo, String quando, String local, String resumo) {
+        prefs.edit().putString(KEY_EVENTO_TITULO, titulo == null ? "" : titulo.trim()).apply();
+        prefs.edit().putString(KEY_EVENTO_QUANDO, quando == null ? "" : quando.trim()).apply();
+        prefs.edit().putString(KEY_EVENTO_LOCAL, local == null ? "" : local.trim()).apply();
+        prefs.edit().putString(KEY_EVENTO_RESUMO, resumo == null ? "" : resumo.trim()).apply();
+    }
+
+    public String getNextEventTitle() {
+        return prefs.getString(KEY_EVENTO_TITULO, "");
+    }
+
+    public String getNextEventWhen() {
+        return prefs.getString(KEY_EVENTO_QUANDO, "");
+    }
+
+    public String getNextEventPlace() {
+        return prefs.getString(KEY_EVENTO_LOCAL, "");
+    }
+
+    public String getNextEventSummary() {
+        return prefs.getString(KEY_EVENTO_RESUMO, "");
     }
 
     // ---------- Historico da conversa ----------
