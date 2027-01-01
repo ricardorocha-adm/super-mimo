@@ -295,13 +295,13 @@ public class MemoryStore {
         try {
             List<ChatMessage> msgs = loadChat(spaceId);
             for (ChatMessage m : msgs) {
-                if ("user".equals(m.role)) {
+                if (m != null && "user".equals(m.role)) {
                     return true;
                 }
             }
-        } catch (Exception e) {
-            return false;
+        } catch (Exception ignored) {
         }
+        return false;
     }
 
     // ==================== MIGRACAO DA CONVERSA ANTIGA ====================
