@@ -22,18 +22,16 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.TimeZone;
 
 /**
  * Super MiMo — Tela 1: Painel Inicial.
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Cartao "Agora" (novidade): hora, data completa, fuso horario,
- * temperatura e localizacao — todos reais e atualizados sozinhos.
- * Localizacao, clima e agenda sao REAIS.
- * O antigo cartao "Rotina & Bem-estar" foi removido: seus dados de
- * passos e sono eram simulados e ficaram no backlog.
+ * Cartao "Agora": hora, data completa, fuso horario, temperatura e
+ * localizacao — todos reais e atualizados sozinhos.
+ * O fuso usa o calculo real do aparelho, ja com horario de verao,
+ * para nao mostrar uma hora de diferenca como acontecia antes.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -115,7 +113,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        // Tocar no cartao Agora atualiza localizacao e clima na hora
+        // Tocar no cartao Agora atualiza relogio, localizacao e clima na hora
         View cardAgora = findViewById(R.id.cardAgora);
         if (cardAgora != null) {
             cardAgora.setOnClickListener(v -> {
@@ -205,7 +203,8 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * Atualiza hora, data completa e fuso horario.
-     * Usa sempre o fuso do aparelho: se o usuario viajar, tudo se ajusta sozinho.
+     * Usa o fuso real do aparelho, ja com horario de verao, para bater
+     * exatamente com o que o celular mostra nas configuracoes.
      */
     private void atualizarRelogio() {
         try {
@@ -221,11 +220,7 @@ public class MainActivity extends AppCompatActivity {
             SimpleDateFormat restoFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", ptBr);
             String resto = restoFmt.format(agora);
 
-            String fuso = "";
-            try {
-                fuso = TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT);
-            } catch (Exception ignored) {
-            }
+            String fuso = TimeHelper.fusoCurto();
 
             if (fuso == null || fuso.isEmpty()) {
                 txtDateFull.setText(semana + ", " + resto);
@@ -489,7 +484,6 @@ public class MainActivity extends AppCompatActivity {
                 txtPlace.setText("Localização não autorizada");
                 txtWeather.setText("--");
             }
-            // Depois da localizacao, convidamos para a agenda, se faltar permissao.
             if (!AgendaHelper.temPermissao(this)) {
                 txtAgendaResumo.postDelayed(this::pedirPermissaoAgenda, 900);
             }
