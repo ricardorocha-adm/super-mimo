@@ -12,6 +12,7 @@ import android.view.animation.TranslateAnimation;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
@@ -22,29 +23,32 @@ import java.util.Calendar;
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Localizacao e clima agora sao REAIS:
- * usam o GPS do aparelho e a Open-Meteo (gratuita e sem chave).
- * Se algo falhar, o MiMo mostra o ultimo dado guardado, sem inventar nada.
- * Os demais cartoes (pulso, agenda, passos e sono) seguem simulados
- * e serao conectados ao aparelho nas proximas etapas.
+ * Ja sao REAIS:
+ *  - localizacao (GPS do aparelho)
+ *  - clima (Open-Meteo, gratuita e sem chave)
+ *  - agenda (calendario do proprio celular)
+ *
+ * Seguem simulados por enquanto:
+ *  - pulso de notificacoes
+ *  - passos e sono (em backlog, conforme combinado)
  */
 public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_PROMPT = "prompt_inicial";
     private static final int REQUEST_LOCAL = 1201;
+    private static final int REQUEST_AGENDA = 1202;
 
     private MemoryStore store;
 
-    // ----- Dados ainda simulados (proximas etapas) -----
+    // ----- Ainda simulados -----
     private static final String SIM_PULSO = "3 notificações importantes resumidas • Tudo em dia por aqui";
-    private static final String SIM_AGENDA = "Próximo compromisso às 16:30 • 2 tarefas preparatórias";
-    private static final String SIM_EVENTO = "Passeio pelo Vale da Lua (Atacama)";
     private static final int SIM_PROGRESSO = 45;
     private static final String SIM_PASSOS = "7.840";
     private static final String SIM_SONO = "7h30";
 
     private View statusDot, agendaTrack, agendaFill;
     private TextView txtStatusPill, txtGreeting, txtPlace, txtWeather;
+    private TextView txtAgendaResumo, txtEventoTitulo, btnVerDetalhes;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,24 +65,25 @@ public class MainActivity extends AppCompatActivity {
         txtGreeting = findViewById(R.id.txtGreeting);
         txtPlace = findViewById(R.id.txtPlace);
         txtWeather = findViewById(R.id.txtWeather);
+        txtAgendaResumo = findViewById(R.id.txtAgendaResumo);
+        txtEventoTitulo = findViewById(R.id.txtEventoTitulo);
+        btnVerDetalhes = findViewById(R.id.btnVerDetalhes);
 
         TextView txtPulso = findViewById(R.id.txtPulsoResumo);
-        TextView txtAgenda = findViewById(R.id.txtAgendaResumo);
-        TextView txtEvento = findViewById(R.id.txtEventoTitulo);
         TextView txtPassos = findViewById(R.id.txtPassos);
         TextView txtSono = findViewById(R.id.txtSono);
 
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
 
-        // Primeiro mostramos o que ja esta guardado, depois buscamos o novo.
         showSavedPlaceAndWeather();
         startLocationAndWeather();
 
-        // ---------- Dados simulados dos cartoes ----------
+        showSavedAgenda();
+        startAgenda();
+
+        // ---------- Ainda simulados ----------
         txtPulso.setText(SIM_PULSO);
-        txtAgenda.setText(SIM_AGENDA);
-        txtEvento.setText(SIM_EVENTO);
         txtPassos.setText(SIM_PASSOS);
         txtSono.setText(SIM_SONO);
 
@@ -95,22 +100,33 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        // Tocar no local ou no clima atualiza na hora
-        View placeRow = findViewById(R.id.txtPlace);
-        placeRow.setOnClickListener(v -> refreshPlaceAndWeather(true));
+        txtPlace.setOnClickListener(v -> refreshPlaceAndWeather(true));
         txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
+
+        // Tocar no cartao de agenda atualiza e, sem permissao, pede de novo
+        findViewById(R.id.cardAgenda).setOnClickListener(v -> {
+            if (AgendaHelper.temPermissao(this)) {
+                refreshAgenda(true);
+            } else {
+                pedirPermissaoAgenda();
+            }
+        });
+
+        txtAgendaResumo.setOnClickListener(v -> {
+            if (AgendaHelper.temPermissao(this)) {
+                refreshAgenda(true);
+            } else {
+                pedirPermissaoAgenda();
+            }
+        });
+
+        btnVerDetalhes.setOnClickListener(v -> openChat(buildPromptDetalhes()));
 
         findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
                 "Me mostre o resumo das notificações importantes de hoje."));
 
-        findViewById(R.id.btnVerDetalhes).setOnClickListener(v -> openChat(
-                "Me dê os detalhes e a pauta do compromisso: " + SIM_EVENTO + "."));
-
         findViewById(R.id.cardPulso).setOnClickListener(v -> openChat(
                 "O que aconteceu no meu celular hoje? Me dê o resumo."));
-
-        findViewById(R.id.cardAgenda).setOnClickListener(v -> openChat(
-                "Como está minha agenda de hoje e qual é o próximo passo?"));
 
         findViewById(R.id.boxPassos).setOnClickListener(v -> openChat(
                 "Como estão meus passos e minha atividade hoje?"));
@@ -157,7 +173,6 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== LOCALIZACAO E CLIMA ====================
 
-    /** Mostra o que ja estava guardado, para a tela nunca ficar vazia. */
     private void showSavedPlaceAndWeather() {
         String place = store.getPlace();
         String weather = store.getWeather();
@@ -166,7 +181,6 @@ public class MainActivity extends AppCompatActivity {
         txtWeather.setText(weather.isEmpty() ? "--" : weather);
     }
 
-    /** Pede permissao (se precisar) e busca localizacao e clima. */
     private void startLocationAndWeather() {
         if (LocationHelper.temPermissao(this)) {
             refreshPlaceAndWeather(false);
@@ -180,7 +194,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Busca a posicao atual e, em seguida, o clima de verdade. */
     private void refreshPlaceAndWeather(boolean avisar) {
         if (!LocationHelper.temPermissao(this)) {
             txtPlace.setText("Toque para autorizar a localização");
@@ -215,7 +228,6 @@ public class MainActivity extends AppCompatActivity {
                 String guardado = store.getPlace();
                 txtPlace.setText(guardado.isEmpty() ? "Localização indisponível" : guardado);
 
-                // Mesmo sem posicao nova, tentamos o clima da ultima conhecida.
                 double lat = store.getLastLat();
                 double lon = store.getLastLon();
                 if (lat != 0 || lon != 0) {
@@ -252,14 +264,128 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    // ==================== AGENDA ====================
+
+    private void showSavedAgenda() {
+        String titulo = store.getNextEventTitle();
+        String resumo = store.getNextEventSummary();
+
+        txtEventoTitulo.setText(titulo.isEmpty() ? "Lendo sua agenda…" : titulo);
+        txtAgendaResumo.setText(resumo.isEmpty() ? "Buscando seus compromissos" : resumo);
+    }
+
+    private void startAgenda() {
+        if (AgendaHelper.temPermissao(this)) {
+            refreshAgenda(false);
+        } else {
+            txtEventoTitulo.setText("Toque para autorizar a agenda");
+            txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
+        }
+    }
+
+    private void pedirPermissaoAgenda() {
+        new AlertDialog.Builder(this)
+                .setTitle("Agenda do MiMo")
+                .setMessage("Para mostrar seu próximo compromisso aqui no painel, "
+                        + "o Super MiMo precisa de permissão para ler sua agenda.\n\n"
+                        + "Suas informações ficam apenas no seu celular.")
+                .setPositiveButton("Autorizar", (d, w) ->
+                        ActivityCompat.requestPermissions(MainActivity.this,
+                                new String[] { Manifest.permission.READ_CALENDAR },
+                                REQUEST_AGENDA))
+                .setNegativeButton("Agora não", null)
+                .show();
+    }
+
+    private void refreshAgenda(boolean avisar) {
+        if (!AgendaHelper.temPermissao(this)) {
+            txtEventoTitulo.setText("Toque para autorizar a agenda");
+            txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
+            return;
+        }
+
+        txtEventoTitulo.setText("Lendo sua agenda…");
+
+        // A leitura e rapida, mas rodamos em segundo plano para nao travar a tela.
+        new Thread(() -> {
+            final AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
+
+            runOnUiThread(() -> {
+                if (r.semPermissao) {
+                    txtEventoTitulo.setText("Toque para autorizar a agenda");
+                    txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
+                    return;
+                }
+
+                if (!r.erro.isEmpty()) {
+                    String guardado = store.getNextEventTitle();
+                    txtEventoTitulo.setText(guardado.isEmpty() ? "Agenda indisponível" : guardado);
+                    txtAgendaResumo.setText(guardado.isEmpty() ? "Não consegui ler sua agenda agora"
+                            : store.getNextEventSummary());
+                    return;
+                }
+
+                if (r.evento == null) {
+                    String titulo = "Nenhum compromisso pela frente";
+                    String resumo = "Dia livre • nada marcado nas próximas semanas";
+                    txtEventoTitulo.setText(titulo);
+                    txtAgendaResumo.setText(resumo);
+                    store.setNextEvent(titulo, "", "", resumo);
+                    applyProgress(100);
+                    return;
+                }
+
+                String titulo = r.evento.titulo.isEmpty() ? "Compromisso sem título" : r.evento.titulo;
+                String quando = AgendaHelper.formatarQuando(r.evento.inicio, r.evento.diaInteiro);
+                String local = r.evento.local;
+
+                StringBuilder texto = new StringBuilder();
+                texto.append("Próximo compromisso ").append(quando.isEmpty() ? "em breve" : quando);
+                if (r.totalProximos > 1) {
+                    int outros = r.totalProximos - 1;
+                    texto.append(" • ").append(outros)
+                         .append(outros == 1 ? " outro compromisso" : " outros compromissos");
+                }
+
+                txtEventoTitulo.setText(titulo);
+                txtAgendaResumo.setText(texto.toString());
+
+                store.setNextEvent(titulo, quando, local, texto.toString());
+
+                applyProgress(r.totalProximos > 3 ? 75 : 45);
+            });
+        }).start();
+    }
+
+    private String buildPromptDetalhes() {
+        String titulo = store.getNextEventTitle();
+        String quando = store.getNextEventWhen();
+        String local = store.getNextEventPlace();
+
+        if (titulo.isEmpty() || titulo.startsWith("Toque para") || titulo.startsWith("Lendo")
+                || titulo.startsWith("Nenhum compromisso")) {
+            return "O que eu tenho na minha agenda? Me ajude a organizar meu próximo compromisso.";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Me dê os detalhes e uma pauta preparatória do meu compromisso: ")
+          .append(titulo);
+        if (!quando.isEmpty()) {
+            sb.append(", ").append(quando);
+        }
+        if (!local.isEmpty()) {
+            sb.append(", em ").append(local);
+        }
+        sb.append(".");
+        return sb.toString();
+    }
+
+    // ==================== PERMISSOES ====================
+
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-
-        if (requestCode != REQUEST_LOCAL) {
-            return;
-        }
 
         boolean concedida = false;
         for (int r : grantResults) {
@@ -269,11 +395,23 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        if (concedida) {
-            refreshPlaceAndWeather(false);
-        } else {
-            txtPlace.setText("Localização não autorizada");
-            txtWeather.setText("--");
+        if (requestCode == REQUEST_LOCAL) {
+            if (concedida) {
+                refreshPlaceAndWeather(false);
+            } else {
+                txtPlace.setText("Localização não autorizada");
+                txtWeather.setText("--");
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_AGENDA) {
+            if (concedida) {
+                refreshAgenda(true);
+            } else {
+                txtEventoTitulo.setText("Agenda não autorizada");
+                txtAgendaResumo.setText("Toque aqui para autorizar quando quiser");
+            }
         }
     }
 
