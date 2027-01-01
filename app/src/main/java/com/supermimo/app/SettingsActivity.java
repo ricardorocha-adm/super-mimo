@@ -3,6 +3,7 @@ package com.supermimo.app;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -10,7 +11,6 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
@@ -18,10 +18,9 @@ import java.io.FileOutputStream;
 import java.util.Locale;
 
 /**
- * Tela de Ajustes: chaves de API (MiMo e Google Cloud), vozes,
- * teste de voz com diagnostico, perfil do usuario, memorias
- * e controle do Radar MiMo, incluindo as notificacoes do sistema.
- * Todos os avisos usam texto limpo, sem emojis.
+ * Ajustes do Super MiMo: chaves de API, vozes, perfil e memorias.
+ * Tela de configuracao, limpa e direta. O controle do Radar MiMo
+ * fica no painel inicial e na conversa, onde ele faz sentido.
  */
 public class SettingsActivity extends AppCompatActivity {
 
@@ -35,6 +34,7 @@ public class SettingsActivity extends AppCompatActivity {
     private RadioGroup radioVoiceId;
     private CheckBox checkGoogleMale;
     private TextView txtStatus;
+
     private MediaPlayer mediaPlayer;
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -55,18 +55,31 @@ public class SettingsActivity extends AppCompatActivity {
         radioVoiceId = findViewById(R.id.radioVoiceId);
         checkGoogleMale = findViewById(R.id.checkGoogleMale);
         txtStatus = findViewById(R.id.txtStatus);
+
         Button btnSave = findViewById(R.id.btnSave);
         Button btnTestVoice = findViewById(R.id.btnTestVoice);
 
+        carregarValores();
+        criarVozLocal();
+
+        // O status so aparece quando ha algo a dizer.
+        ocultarStatus();
+
+        btnSave.setOnClickListener(v -> salvarAjustes());
+        btnTestVoice.setOnClickListener(v -> testSelectedVoice());
+    }
+
+    private void carregarValores() {
         edtApiKey.setText(store.getApiKey());
         edtGoogleCloudKey.setText(store.getGoogleCloudKey());
         edtProfile.setText(store.getProfile());
         edtMemory.setText(store.getMemory());
 
-        String mode = store.getVoiceMode();
-        if ("google".equals(mode)) {
+        String modo = store.getVoiceMode();
+
+        if ("google".equals(modo)) {
             radioVoice.check(R.id.radioVoiceGoogle);
-        } else if ("mimo".equals(mode)) {
+        } else if ("mimo".equals(modo)) {
             radioVoice.check(R.id.radioVoiceMimo);
         } else {
             radioVoice.check(R.id.radioVoiceGcloud);
@@ -85,231 +98,195 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         checkGoogleMale.setChecked(store.isGoogleMaleVoice());
+    }
 
+    private void criarVozLocal() {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
-                int result = tts.setLanguage(new Locale("pt", "BR"));
-                ttsReady = (result != TextToSpeech.LANG_MISSING_DATA
-                        && result != TextToSpeech.LANG_NOT_SUPPORTED);
+                int resultado = tts.setLanguage(new Locale("pt", "BR"));
+                ttsReady = resultado != TextToSpeech.LANG_MISSING_DATA
+                        && resultado != TextToSpeech.LANG_NOT_SUPPORTED;
             }
         });
-
-        atualizarStatusRadar();
-
-        // ---------- Salvar ----------
-        btnSave.setOnClickListener(v -> {
-            String key = edtApiKey.getText().toString().trim();
-            String gcloudKey = edtGoogleCloudKey.getText().toString().trim();
-            String profile = edtProfile.getText().toString().trim();
-            String memory = edtMemory.getText().toString().trim();
-
-            if (key.isEmpty()) {
-                Toast.makeText(this, "Cole sua chave da API MiMo primeiro.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            store.setApiKey(key);
-            store.setGoogleCloudKey(gcloudKey);
-            store.setProfile(profile);
-            store.setMemory(memory);
-
-            int selected = radioVoice.getCheckedRadioButtonId();
-            if (selected == R.id.radioVoiceGoogle) {
-                store.setVoiceMode("google");
-            } else if (selected == R.id.radioVoiceMimo) {
-                store.setVoiceMode("mimo");
-            } else {
-                store.setVoiceMode("gcloud");
-            }
-
-            int selectedGcloud = radioGcloudVoice.getCheckedRadioButtonId();
-            if (selectedGcloud == R.id.radioGcloudWavenetB) {
-                store.setGoogleCloudVoice("pt-BR-Wavenet-B");
-            } else {
-                store.setGoogleCloudVoice("pt-BR-Neural2-B");
-            }
-
-            int selectedId = radioVoiceId.getCheckedRadioButtonId();
-            if (selectedId == R.id.radioVoiceDean) {
-                store.setVoiceId("Dean");
-            } else {
-                store.setVoiceId("Milo");
-            }
-
-            store.setGoogleMaleVoice(checkGoogleMale.isChecked());
-
-            txtStatus.setText("Tudo salvo. O MiMo já te conhece melhor.");
-            Toast.makeText(this, "Ajustes salvos", Toast.LENGTH_SHORT).show();
-        });
-
-        btnTestVoice.setOnClickListener(v -> testSelectedVoice());
-
-        // ---------- Radar MiMo ----------
-        txtStatus.setOnClickListener(v -> mostrarControleDoRadar());
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        atualizarStatusRadar();
-    }
+    // ==================== STATUS ====================
 
-    // ==================== RADAR MIMO ====================
-
-    private void atualizarStatusRadar() {
+    /** Mostra uma mensagem curta no fim da tela. */
+    private void mostrarStatus(String mensagem) {
         if (txtStatus == null) {
             return;
         }
-        try {
-            if (NotificationHelper.temPermissao(this)) {
-                int total = NotificationHelper.contar(this);
-                int sistema = NotificationHelper.contarSistema(this);
-                txtStatus.setText("Radar MiMo ligado • " + total
-                        + (total == 1 ? " notificação guardada" : " notificações guardadas")
-                        + " • " + sistema + " do sistema. Toque aqui para gerenciar.");
-            } else {
-                txtStatus.setText("Radar MiMo desligado. Toque aqui para gerenciar.");
-            }
-        } catch (Exception ignored) {
+        if (mensagem == null || mensagem.trim().isEmpty()) {
+            ocultarStatus();
+            return;
         }
+        txtStatus.setText(mensagem);
+        txtStatus.setVisibility(View.VISIBLE);
     }
 
-    private void mostrarControleDoRadar() {
-        boolean ligado = NotificationHelper.temPermissao(this);
+    /** Esconde o texto de status quando nao ha nada a informar. */
+    private void ocultarStatus() {
+        if (txtStatus == null) {
+            return;
+        }
+        txtStatus.setText("");
+        txtStatus.setVisibility(View.GONE);
+    }
 
-        if (!ligado) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Radar MiMo")
-                    .setMessage("O Radar MiMo está desligado.\n\n"
-                            + "Quando ligado, ele lê as notificações do celular para "
-                            + "resumir o que importa. Tudo fica guardado apenas no aparelho, "
-                            + "e códigos de verificação aparecem escondidos.\n\n"
-                            + "Na próxima tela, procure por Super MiMo e ligue o interruptor.")
-                    .setPositiveButton("Abrir configurações", (d, w) -> {
-                        try {
-                            startActivity(NotificationHelper.abrirTelaDePermissao());
-                        } catch (Exception e) {
-                            txtStatus.setText("Abra Acesso a notificações e ative o Super MiMo por lá.");
-                        }
-                    })
-                    .setNegativeButton("Fechar", null)
-                    .show();
+    // ==================== SALVAR ====================
+
+    private void salvarAjustes() {
+        String key = edtApiKey.getText().toString().trim();
+        String googleKey = edtGoogleCloudKey.getText().toString().trim();
+        String profile = edtProfile.getText().toString().trim();
+        String memory = edtMemory.getText().toString().trim();
+
+        if (key.isEmpty()) {
+            mostrarStatus("Cole sua chave da API MiMo primeiro.");
+            Toast.makeText(this, "Cole sua chave da API MiMo primeiro.", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        int total = NotificationHelper.contar(this);
-        int sistema = NotificationHelper.contarSistema(this);
-        int apps = NotificationHelper.contarApps(this);
-        boolean incluirSistema = NotificationHelper.incluirSistema(this);
+        store.setApiKey(key);
+        store.setGoogleCloudKey(googleKey);
+        store.setProfile(profile);
+        store.setMemory(memory);
 
-        String mensagem = "O Radar MiMo está ligado.\n\n"
-                + "Notificações guardadas: " + total + "\n"
-                + "Sendo do sistema: " + sistema + "\n"
-                + "Aplicativos monitorados: " + apps + "\n"
-                + "Notificações do sistema: " + (incluirSistema ? "incluídas" : "ignoradas") + "\n\n"
-                + "As notificações do sistema trazem coisas como atualizações de segurança, "
-                + "bateria, armazenamento e permissões.";
+        int selecionado = radioVoice.getCheckedRadioButtonId();
 
-        new AlertDialog.Builder(this)
-                .setTitle("Radar MiMo")
-                .setMessage(mensagem)
-                .setPositiveButton(incluirSistema ? "Ignorar sistema" : "Incluir sistema",
-                        (d, w) -> {
-                            boolean novo = !incluirSistema;
-                            NotificationHelper.setIncluirSistema(SettingsActivity.this, novo);
-                            if (!novo) {
-                                NotificationHelper.limparSistema(SettingsActivity.this);
-                            }
-                            atualizarStatusRadar();
-                            Toast.makeText(SettingsActivity.this,
-                                    novo ? "Notificações do sistema agora entram no Radar"
-                                         : "Notificações do sistema foram ignoradas",
-                                    Toast.LENGTH_SHORT).show();
-                        })
-                .setNeutralButton("Limpar tudo", (d, w) -> {
-                    NotificationHelper.limparTudo(SettingsActivity.this);
-                    txtStatus.setText("Radar MiMo limpo. Nenhuma notificação guardada.");
-                    Toast.makeText(SettingsActivity.this, "Radar limpo", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Fechar", null)
-                .show();
+        if (selecionado == R.id.radioVoiceGoogle) {
+            store.setVoiceMode("google");
+        } else if (selecionado == R.id.radioVoiceMimo) {
+            store.setVoiceMode("mimo");
+        } else {
+            store.setVoiceMode("gcloud");
+        }
+
+        int googleVoice = radioGcloudVoice.getCheckedRadioButtonId();
+
+        if (googleVoice == R.id.radioGcloudWavenetB) {
+            store.setGoogleCloudVoice("pt-BR-Wavenet-B");
+        } else {
+            store.setGoogleCloudVoice("pt-BR-Neural2-B");
+        }
+
+        int voiceId = radioVoiceId.getCheckedRadioButtonId();
+
+        if (voiceId == R.id.radioVoiceDean) {
+            store.setVoiceId("Dean");
+        } else {
+            store.setVoiceId("Milo");
+        }
+
+        store.setGoogleMaleVoice(checkGoogleMale.isChecked());
+
+        mostrarStatus("Ajustes salvos. O MiMo já te conhece melhor.");
+        Toast.makeText(this, "Ajustes salvos", Toast.LENGTH_SHORT).show();
     }
 
     // ==================== TESTE DE VOZ ====================
 
     private void testSelectedVoice() {
-        String phrase = "Olá, Ricardo! Eu sou o MiMo. Essa é a minha voz.";
-        String clean = phrase.replaceAll("[*_#`]", "");
+        String frase = "Olá, Ricardo! Eu sou o MiMo. Essa é a minha voz.";
+        String limpa = frase.replaceAll("[*_#`]", "");
 
-        int selected = radioVoice.getCheckedRadioButtonId();
+        int selecionado = radioVoice.getCheckedRadioButtonId();
 
-        if (selected == R.id.radioVoiceGcloud) {
-            String key = edtGoogleCloudKey.getText().toString().trim();
-            if (key.isEmpty()) {
-                txtStatus.setText("Cole a chave do Google Cloud no campo acima primeiro.");
-                return;
-            }
-            String voiceName = radioGcloudVoice.getCheckedRadioButtonId() == R.id.radioGcloudWavenetB
-                    ? "pt-BR-Wavenet-B" : "pt-BR-Neural2-B";
-
-            txtStatus.setText("Testando a voz masculina natural (" + voiceName + ")…");
-            new GoogleCloudVoiceApi().synthesize(key, clean, voiceName, new GoogleCloudVoiceApi.VoiceListener() {
-                @Override
-                public void onSuccess(byte[] audioBytes) {
-                    runOnUiThread(() -> {
-                        playAudioBytes(audioBytes, "mp3");
-                        txtStatus.setText("Voz masculina natural funcionando (" + voiceName + ").");
-                    });
-                }
-
-                @Override
-                public void onError(String error) {
-                    runOnUiThread(() -> txtStatus.setText(error));
-                }
-            });
-
-        } else if (selected == R.id.radioVoiceMimo) {
-            String key = edtApiKey.getText().toString().trim();
-            if (key.isEmpty()) {
-                txtStatus.setText("Cole a chave da API MiMo no campo acima primeiro.");
-                return;
-            }
-            String voiceId = radioVoiceId.getCheckedRadioButtonId() == R.id.radioVoiceDean ? "Dean" : "Milo";
-
-            txtStatus.setText("Testando a voz do MiMo (" + voiceId + ")…");
-            new MiMoVoiceApi().synthesize(key, clean, voiceId, new MiMoVoiceApi.VoiceListener() {
-                @Override
-                public void onSuccess(byte[] audioBytes) {
-                    runOnUiThread(() -> {
-                        playAudioBytes(audioBytes, "wav");
-                        txtStatus.setText("Voz do MiMo funcionando (" + voiceId + ").");
-                    });
-                }
-
-                @Override
-                public void onError(String error) {
-                    runOnUiThread(() -> txtStatus.setText(error));
-                }
-            });
-
+        if (selecionado == R.id.radioVoiceGcloud) {
+            testarGoogleCloud(limpa);
+        } else if (selecionado == R.id.radioVoiceMimo) {
+            testarVozMimo(limpa);
         } else {
-            if (ttsReady && tts != null) {
-                if (checkGoogleMale.isChecked()) {
-                    tts.setPitch(0.85f);
-                } else {
-                    tts.setPitch(1.0f);
-                }
-                tts.setSpeechRate(1.0f);
-                tts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "teste_voz");
-                txtStatus.setText("Voz local do Google funcionando"
-                        + (checkGoogleMale.isChecked() ? " (tom mais grave)." : "."));
-            } else {
-                txtStatus.setText("Voz local do Google não disponível neste aparelho.");
-            }
+            testarVozLocal(frase);
         }
     }
 
-    private void playAudioBytes(byte[] audioBytes, String extension) {
+    private void testarGoogleCloud(String texto) {
+        String key = edtGoogleCloudKey.getText().toString().trim();
+
+        if (key.isEmpty()) {
+            mostrarStatus("Cole a chave do Google Cloud no campo acima primeiro.");
+            return;
+        }
+
+        String voz = radioGcloudVoice.getCheckedRadioButtonId() == R.id.radioGcloudWavenetB
+                ? "pt-BR-Wavenet-B"
+                : "pt-BR-Neural2-B";
+
+        mostrarStatus("Testando a voz masculina natural (" + voz + ")…");
+
+        new GoogleCloudVoiceApi().synthesize(
+                key,
+                texto,
+                voz,
+                new GoogleCloudVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> {
+                            playAudioBytes(audioBytes, "mp3");
+                            mostrarStatus("Voz masculina natural funcionando (" + voz + ").");
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> mostrarStatus(error));
+                    }
+                }
+        );
+    }
+
+    private void testarVozMimo(String texto) {
+        String key = edtApiKey.getText().toString().trim();
+
+        if (key.isEmpty()) {
+            mostrarStatus("Cole a chave da API MiMo no campo acima primeiro.");
+            return;
+        }
+
+        String voz = radioVoiceId.getCheckedRadioButtonId() == R.id.radioVoiceDean
+                ? "Dean"
+                : "Milo";
+
+        mostrarStatus("Testando a voz do MiMo (" + voz + ")…");
+
+        new MiMoVoiceApi().synthesize(
+                key,
+                texto,
+                voz,
+                new MiMoVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> {
+                            playAudioBytes(audioBytes, "wav");
+                            mostrarStatus("Voz do MiMo funcionando (" + voz + ").");
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> mostrarStatus(error));
+                    }
+                }
+        );
+    }
+
+    private void testarVozLocal(String frase) {
+        if (!ttsReady || tts == null) {
+            mostrarStatus("Voz local do Google não disponível neste aparelho.");
+            return;
+        }
+
+        tts.setPitch(checkGoogleMale.isChecked() ? 0.85f : 1.0f);
+        tts.setSpeechRate(1.0f);
+        tts.speak(frase, TextToSpeech.QUEUE_FLUSH, null, "teste_voz");
+
+        mostrarStatus("Voz local do Google funcionando"
+                + (checkGoogleMale.isChecked() ? " (tom mais grave)." : "."));
+    }
+
+    private void playAudioBytes(byte[] audioBytes, String extensao) {
         try {
             if (mediaPlayer != null) {
                 if (mediaPlayer.isPlaying()) {
@@ -319,17 +296,17 @@ public class SettingsActivity extends AppCompatActivity {
                 mediaPlayer = null;
             }
 
-            File temp = new File(getCacheDir(), "teste_voz." + extension);
-            FileOutputStream fos = new FileOutputStream(temp);
-            fos.write(audioBytes);
-            fos.close();
+            File arquivo = new File(getCacheDir(), "teste_voz." + extensao);
+            FileOutputStream stream = new FileOutputStream(arquivo);
+            stream.write(audioBytes);
+            stream.close();
 
             mediaPlayer = new MediaPlayer();
-            mediaPlayer.setDataSource(temp.getAbsolutePath());
+            mediaPlayer.setDataSource(arquivo.getAbsolutePath());
             mediaPlayer.prepare();
             mediaPlayer.start();
         } catch (Exception e) {
-            txtStatus.setText("Não consegui tocar o áudio: " + e.getMessage());
+            mostrarStatus("Não consegui tocar o áudio: " + e.getMessage());
         }
     }
 
@@ -339,9 +316,11 @@ public class SettingsActivity extends AppCompatActivity {
             mediaPlayer.release();
             mediaPlayer = null;
         }
+
         if (tts != null) {
             tts.shutdown();
         }
+
         super.onDestroy();
     }
 }
