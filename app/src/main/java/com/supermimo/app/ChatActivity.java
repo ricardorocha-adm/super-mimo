@@ -36,6 +36,8 @@ import java.util.Locale;
  * Novidades desta versao:
  *  - perguntas sobre data, hora e fuso sao respondidas pelo proprio app,
  *    com o relogio do celular: nunca mais um horario errado;
+ *  - o fuso enviado ao cerebro e o REAL do aparelho, ja com horario de verao,
+ *    batendo exatamente com as configuracoes do Xiaomi;
  *  - o clima e atualizado na hora, antes de cada pergunta, para nao
  *    mostrar temperatura velha;
  *  - emojis e separadores "---" sao removidos da resposta no codigo,
@@ -562,12 +564,24 @@ public class ChatActivity extends AppCompatActivity {
         if (!horaAgora.isEmpty()) {
             sb.append("- HORA ATUAL: ").append(horaAgora).append("\n");
         }
+
         if (fuso != null && !fuso.isEmpty()) {
-            sb.append("- FUSO HORARIO DO APARELHO: ").append(fuso).append("\n");
+            sb.append("- FUSO HORARIO REAL DO APARELHO: ").append(fuso).append("\n");
+            String nomeFuso = TimeHelper.nomeDoFuso();
+            if (nomeFuso != null && !nomeFuso.isEmpty()) {
+                sb.append("- NOME DO FUSO: ").append(nomeFuso).append("\n");
+            }
+            if (TimeHelper.emHorarioDeVerao()) {
+                sb.append("- HORARIO DE VERAO: ativo neste momento\n");
+            }
         }
+
         sb.append("\nREGRA ABSOLUTA: nunca calcule datas, dias da semana ou horarios por conta propria. ")
           .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
           .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
+
+        sb.append("Se o usuario perguntar o fuso horario, copie exatamente o valor informado ")
+          .append("acima. Nunca calcule deslocamentos por conta propria.\n\n");
 
         String place = store.getPlace();
         if (!place.isEmpty()) {
