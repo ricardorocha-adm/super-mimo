@@ -20,9 +20,8 @@ import java.util.Locale;
 /**
  * Tela de Ajustes: chaves de API (MiMo e Google Cloud), vozes,
  * teste de voz com diagnostico, perfil do usuario, memorias
- * e controle do Radar MiMo.
- * Todos os avisos usam texto limpo, sem emojis, para manter
- * a identidade visual do app.
+ * e controle do Radar MiMo, incluindo as notificacoes do sistema.
+ * Todos os avisos usam texto limpo, sem emojis.
  */
 public class SettingsActivity extends AppCompatActivity {
 
@@ -59,7 +58,6 @@ public class SettingsActivity extends AppCompatActivity {
         Button btnSave = findViewById(R.id.btnSave);
         Button btnTestVoice = findViewById(R.id.btnTestVoice);
 
-        // Carrega valores atuais
         edtApiKey.setText(store.getApiKey());
         edtGoogleCloudKey.setText(store.getGoogleCloudKey());
         edtProfile.setText(store.getProfile());
@@ -88,7 +86,6 @@ public class SettingsActivity extends AppCompatActivity {
 
         checkGoogleMale.setChecked(store.isGoogleMaleVoice());
 
-        // Voz local para testes
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -97,7 +94,6 @@ public class SettingsActivity extends AppCompatActivity {
             }
         });
 
-        // Mostra a situacao do Radar MiMo assim que a tela abre
         atualizarStatusRadar();
 
         // ---------- Salvar ----------
@@ -146,10 +142,9 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, "Ajustes salvos", Toast.LENGTH_SHORT).show();
         });
 
-        // ---------- Testar voz ----------
         btnTestVoice.setOnClickListener(v -> testSelectedVoice());
 
-        // ---------- Radar MiMo: toque longo no status abre o controle ----------
+        // ---------- Radar MiMo ----------
         txtStatus.setOnClickListener(v -> mostrarControleDoRadar());
     }
 
@@ -161,7 +156,6 @@ public class SettingsActivity extends AppCompatActivity {
 
     // ==================== RADAR MIMO ====================
 
-    /** Mostra, em texto limpo, como esta o Radar MiMo agora. */
     private void atualizarStatusRadar() {
         if (txtStatus == null) {
             return;
@@ -169,9 +163,10 @@ public class SettingsActivity extends AppCompatActivity {
         try {
             if (NotificationHelper.temPermissao(this)) {
                 int total = NotificationHelper.contar(this);
+                int sistema = NotificationHelper.contarSistema(this);
                 txtStatus.setText("Radar MiMo ligado • " + total
                         + (total == 1 ? " notificação guardada" : " notificações guardadas")
-                        + ". Toque aqui para gerenciar.");
+                        + " • " + sistema + " do sistema. Toque aqui para gerenciar.");
             } else {
                 txtStatus.setText("Radar MiMo desligado. Toque aqui para gerenciar.");
             }
@@ -179,10 +174,8 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    /** Painel de controle do Radar MiMo. */
     private void mostrarControleDoRadar() {
         boolean ligado = NotificationHelper.temPermissao(this);
-        int total = NotificationHelper.contar(this);
 
         if (!ligado) {
             new AlertDialog.Builder(this)
@@ -190,7 +183,8 @@ public class SettingsActivity extends AppCompatActivity {
                     .setMessage("O Radar MiMo está desligado.\n\n"
                             + "Quando ligado, ele lê as notificações do celular para "
                             + "resumir o que importa. Tudo fica guardado apenas no aparelho, "
-                            + "e códigos de verificação aparecem escondidos.")
+                            + "e códigos de verificação aparecem escondidos.\n\n"
+                            + "Na próxima tela, procure por Super MiMo e ligue o interruptor.")
                     .setPositiveButton("Abrir configurações", (d, w) -> {
                         try {
                             startActivity(NotificationHelper.abrirTelaDePermissao());
@@ -203,15 +197,36 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
 
+        int total = NotificationHelper.contar(this);
+        int sistema = NotificationHelper.contarSistema(this);
+        int apps = NotificationHelper.contarApps(this);
+        boolean incluirSistema = NotificationHelper.incluirSistema(this);
+
         String mensagem = "O Radar MiMo está ligado.\n\n"
                 + "Notificações guardadas: " + total + "\n"
-                + "Aplicativos monitorados: " + NotificationHelper.contarApps(this) + "\n\n"
-                + "Os dados ficam apenas no seu celular.";
+                + "Sendo do sistema: " + sistema + "\n"
+                + "Aplicativos monitorados: " + apps + "\n"
+                + "Notificações do sistema: " + (incluirSistema ? "incluídas" : "ignoradas") + "\n\n"
+                + "As notificações do sistema trazem coisas como atualizações de segurança, "
+                + "bateria, armazenamento e permissões.";
 
         new AlertDialog.Builder(this)
                 .setTitle("Radar MiMo")
                 .setMessage(mensagem)
-                .setPositiveButton("Limpar notificações", (d, w) -> {
+                .setPositiveButton(incluirSistema ? "Ignorar sistema" : "Incluir sistema",
+                        (d, w) -> {
+                            boolean novo = !incluirSistema;
+                            NotificationHelper.setIncluirSistema(SettingsActivity.this, novo);
+                            if (!novo) {
+                                NotificationHelper.limparSistema(SettingsActivity.this);
+                            }
+                            atualizarStatusRadar();
+                            Toast.makeText(SettingsActivity.this,
+                                    novo ? "Notificações do sistema agora entram no Radar"
+                                         : "Notificações do sistema foram ignoradas",
+                                    Toast.LENGTH_SHORT).show();
+                        })
+                .setNeutralButton("Limpar tudo", (d, w) -> {
                     NotificationHelper.limparTudo(SettingsActivity.this);
                     txtStatus.setText("Radar MiMo limpo. Nenhuma notificação guardada.");
                     Toast.makeText(SettingsActivity.this, "Radar limpo", Toast.LENGTH_SHORT).show();
