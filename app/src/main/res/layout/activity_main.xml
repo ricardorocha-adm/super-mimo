@@ -237,7 +237,7 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Cartao 2: O Pulso do MiMo -->
+            <!-- Cartao 2: Radar MiMo — notificacoes reais do celular -->
             <LinearLayout
                 android:id="@+id/cardPulso"
                 style="@style/CardMimo"
@@ -253,17 +253,35 @@
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:contentDescription=""
-                        android:src="@drawable/ic_sparkle" />
+                        android:src="@drawable/ic_radar" />
 
                     <TextView
                         style="@style/CardTitle"
-                        android:text="O Pulso do MiMo" />
+                        android:text="Radar MiMo" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/txtRadarBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_chip_line"
+                        android:paddingStart="10dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="4dp"
+                        android:text="Desligado"
+                        android:textColor="@color/texto_suave"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/txtPulsoResumo"
                     style="@style/CardText"
-                    android:text="3 notificações importantes resumidas • Tudo em dia por aqui" />
+                    android:text="Toque para ativar e eu passo a vigiar suas notificações por aqui." />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -285,6 +303,7 @@
                         android:paddingBottom="7dp">
 
                         <TextView
+                            android:id="@+id/txtBtnRadar"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Ver resumo"
