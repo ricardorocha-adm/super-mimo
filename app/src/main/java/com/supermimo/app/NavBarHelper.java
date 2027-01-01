@@ -5,14 +5,18 @@ import android.content.Intent;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 
 /**
  * Menu inferior do Super MiMo: 5 botoes fixos.
  * Inicio • Espacos • [MiMo central] • Agentes • Historico
  * Ilumina em ciano apenas a aba ativa e navega entre as telas.
+ *
+ * Espacos e Agentes ainda nao existem: em vez de abrir uma tela,
+ * mostram um aviso elegante explicando o que vem por ai.
+ * Avisos em texto limpo, sem emojis.
  */
 public class NavBarHelper {
 
@@ -64,8 +68,12 @@ public class NavBarHelper {
             }
         });
 
-        navSpaces.setOnClickListener(v ->
-                Toast.makeText(activity, "Espaços chegam em breve 🗂", Toast.LENGTH_SHORT).show());
+        navSpaces.setOnClickListener(v -> mostrarAviso(
+                "Espaços",
+                "Em breve você vai poder organizar as conversas por assunto: "
+                        + "trabalho, viagens, estudos, projetos.\n\n"
+                        + "Cada espaço terá sua própria memória e seu próprio contexto, "
+                        + "para o MiMo entender melhor cada área da sua vida."));
 
         navMimo.setOnClickListener(v -> {
             if (current != TAB_MIMO) {
@@ -73,15 +81,38 @@ public class NavBarHelper {
             }
         });
 
-        navAgents.setOnClickListener(v ->
-                Toast.makeText(activity, "Biblioteca de Agentes chega em breve 🤖", Toast.LENGTH_SHORT).show());
+        navAgents.setOnClickListener(v -> mostrarAviso(
+                "Agentes",
+                "Em breve você vai poder escolher especialistas dentro do Super MiMo: "
+                        + "um para estudos, um para trabalho, um para organização pessoal.\n\n"
+                        + "Cada agente terá um jeito próprio de pensar e responder."));
 
-        navHistory.setOnClickListener(v -> activity.startActivity(
-                new Intent(activity, HistoryActivity.class)));
+        navHistory.setOnClickListener(v -> {
+            if (current != TAB_HISTORY) {
+                go(HistoryActivity.class);
+            }
+        });
+    }
+
+    /** Aviso elegante para recursos que ainda estao por vir. */
+    private void mostrarAviso(String titulo, String mensagem) {
+        try {
+            new AlertDialog.Builder(activity)
+                    .setTitle(titulo)
+                    .setMessage(mensagem)
+                    .setPositiveButton("Entendi", null)
+                    .show();
+        } catch (Exception ignored) {
+        }
     }
 
     private void go(Class<?> target) {
-        activity.startActivity(new Intent(activity, target));
-        activity.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        try {
+            activity.startActivity(new Intent(activity, target));
+            activity.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        } catch (Exception e) {
+            mostrarAviso("Tela indisponível",
+                    "Não consegui abrir esta tela agora. Tente novamente em instantes.");
+        }
     }
 }
