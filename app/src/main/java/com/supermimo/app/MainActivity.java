@@ -3,7 +3,6 @@ package com.supermimo.app;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +17,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
@@ -32,9 +30,9 @@ import java.util.Locale;
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * O controle do Radar MiMo vive aqui, no botao de circulo com sinal
- * de mais, discreto ao lado do selo Ligado/Desligado.
- * Os Ajustes ficam apenas para configuracao de chave, voz e perfil.
+ * Regra do cartao Radar MiMo: o corpo do cartao nao envia mensagem.
+ * Somente o botao "Ver resumo" abre a conversa e pede o resumo.
+ * Todos os avisos usam o padrao elegante do DialogHelper.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -42,6 +40,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_LOCAL = 1201;
     private static final int REQUEST_AGENDA = 1202;
     private static final int REQUEST_RADAR = 1203;
+    private static final int PERIODO_TOQUE_RESUMO = 1500;
 
     private MemoryStore store;
 
@@ -53,6 +52,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtPulsoResumo, txtRadarBadge, txtBtnRadar;
     private ImageView btnRadarControl;
     private TextView txtAgendaResumo, txtEventoTitulo, btnVerDetalhes;
+
+    private boolean enviandoResumo = false;
+    private long ultimoToqueResumo = 0L;
 
     // ----- Relogio vivo -----
     private final Handler relogio = new Handler(Looper.getMainLooper());
@@ -129,8 +131,18 @@ public class MainActivity extends AppCompatActivity {
         txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
 
         // ---------- Radar MiMo ----------
-        findViewById(R.id.cardPulso).setOnClickListener(v -> aoTocarNoRadar());
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> aoTocarNoRadar());
+        // O corpo do cartao NAO envia mensagem. Apenas o botao explicito age.
+        View cardPulso = findViewById(R.id.cardPulso);
+        if (cardPulso != null) {
+            cardPulso.setOnClickListener(null);
+            cardPulso.setClickable(false);
+            cardPulso.setFocusable(false);
+        }
+
+        View botaoResumo = findViewById(R.id.btnVerResumo);
+        if (botaoResumo != null) {
+            botaoResumo.setOnClickListener(v -> aoTocarEmVerResumo());
+        }
 
         // Botao de controle: circulo com sinal de mais
         if (btnRadarControl != null) {
@@ -176,6 +188,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        enviandoResumo = false;
+        habilitarBotaoResumo(true);
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
         iniciarRelogio();
@@ -262,8 +276,6 @@ public class MainActivity extends AppCompatActivity {
                 txtBtnRadar.setText(ligado ? "Ver resumo" : "Ativar Radar");
             }
 
-            // O botao de controle so aparece quando o Radar esta ligado,
-            // mantendo o cartao limpo quando ele ainda nao foi ativado.
             if (btnRadarControl != null) {
                 btnRadarControl.setVisibility(ligado ? View.VISIBLE : View.GONE);
             }
@@ -271,8 +283,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** O que acontece ao tocar no cartao Radar MiMo. */
-    private void aoTocarNoRadar() {
+    /**
+     * Acao exclusiva do botao "Ver resumo".
+     * Possui protecao contra toques repetidos, para evitar mensagens duplicadas.
+     */
+    private void aoTocarEmVerResumo() {
+        long agora = System.currentTimeMillis();
+
+        if (enviandoResumo || (agora - ultimoToqueResumo) < PERIODO_TOQUE_RESUMO) {
+            return;
+        }
+
+        ultimoToqueResumo = agora;
+
         if (!NotificationHelper.temPermissao(this)) {
             explicarPermissaoDoRadar();
             return;
@@ -287,22 +310,42 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        openChat("Faça um resumo das minhas notificações do celular e diga o que é importante.");
+        enviandoResumo = true;
+        habilitarBotaoResumo(false);
+
+        try {
+            openChat("Faça um resumo das minhas notificações do celular "
+                    + "e diga o que é importante.");
+        } catch (Exception e) {
+            enviandoResumo = false;
+            habilitarBotaoResumo(true);
+            Toast.makeText(this, "Não consegui abrir a conversa agora.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void habilitarBotaoResumo(boolean habilitado) {
+        View botao = findViewById(R.id.btnVerResumo);
+        if (botao == null) {
+            return;
+        }
+        botao.setEnabled(habilitado);
+        botao.setAlpha(habilitado ? 1.0f : 0.5f);
     }
 
     /** Explica com carinho e leva o usuario ate a tela certa do Android. */
     private void explicarPermissaoDoRadar() {
-        new AlertDialog.Builder(this)
-                .setTitle("Ligar o Radar MiMo")
-                .setMessage("O Radar MiMo lê as notificações que chegam no seu celular "
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Ligar o Radar MiMo")
+                .mensagem("O Radar MiMo lê as notificações que chegam no seu celular "
                         + "para resumir o que importa e avisar você do que é importante.\n\n"
                         + "Tudo fica guardado apenas aqui no aparelho. Nada é enviado "
                         + "para lugar nenhum sem você pedir, e códigos de verificação "
                         + "aparecem sempre escondidos.\n\n"
                         + "Na próxima tela, procure por Super MiMo e ligue o interruptor.")
-                .setPositiveButton("Abrir configurações", (d, w) -> abrirConfiguracaoDoRadar())
-                .setNegativeButton("Agora não", null)
-                .show();
+                .positivo("Abrir configurações", this::abrirConfiguracaoDoRadar)
+                .negativo("Agora não", null)
+                .exibir();
     }
 
     private void abrirConfiguracaoDoRadar() {
@@ -327,15 +370,16 @@ public class MainActivity extends AppCompatActivity {
         boolean ligado = NotificationHelper.temPermissao(this);
 
         if (!ligado) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Radar MiMo")
-                    .setMessage("O Radar está desligado.\n\n"
+            DialogHelper.mostrar(this)
+                    .icone(R.drawable.ic_radar)
+                    .titulo("Radar MiMo")
+                    .mensagem("O Radar está desligado.\n\n"
                             + "Quando ligado, ele lê as notificações do seu celular "
                             + "para resumir o que importa. Tudo fica guardado apenas "
                             + "no aparelho.")
-                    .setPositiveButton("Ativar Radar", (d, w) -> explicarPermissaoDoRadar())
-                    .setNegativeButton("Fechar", null)
-                    .show();
+                    .positivo("Ativar Radar", this::explicarPermissaoDoRadar)
+                    .negativo("Fechar", null)
+                    .exibir();
             return;
         }
 
@@ -362,29 +406,30 @@ public class MainActivity extends AppCompatActivity {
                 + "\n\nElas trazem atualizações, segurança, bateria, "
                 + "armazenamento e avisos importantes do aparelho.";
 
-        new AlertDialog.Builder(this)
-                .setTitle("Radar MiMo")
-                .setMessage(mensagem)
-                .setPositiveButton(incluirSistema ? "Ignorar sistema" : "Incluir sistema",
-                        (d, w) -> {
-                            boolean novo = !incluirSistema;
-                            NotificationHelper.setIncluirSistema(MainActivity.this, novo);
-                            if (!novo) {
-                                NotificationHelper.limparSistema(MainActivity.this);
-                            }
-                            atualizarRadar();
-                            Toast.makeText(MainActivity.this,
-                                    novo ? "Notificações do sistema incluídas"
-                                         : "Notificações do sistema ignoradas",
-                                    Toast.LENGTH_SHORT).show();
-                        })
-                .setNeutralButton("Limpar tudo", (d, w) -> {
+        final boolean novoValor = !incluirSistema;
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Radar MiMo")
+                .mensagem(mensagem)
+                .positivo(incluirSistema ? "Ignorar sistema" : "Incluir sistema", () -> {
+                    NotificationHelper.setIncluirSistema(MainActivity.this, novoValor);
+                    if (!novoValor) {
+                        NotificationHelper.limparSistema(MainActivity.this);
+                    }
+                    atualizarRadar();
+                    Toast.makeText(MainActivity.this,
+                            novoValor ? "Notificações do sistema incluídas"
+                                      : "Notificações do sistema ignoradas",
+                            Toast.LENGTH_SHORT).show();
+                })
+                .neutro("Limpar tudo", () -> {
                     NotificationHelper.limparTudo(MainActivity.this);
                     atualizarRadar();
                     Toast.makeText(MainActivity.this, "Radar limpo", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Fechar", null)
-                .show();
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     @Override
@@ -528,17 +573,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void pedirPermissaoAgenda() {
-        new AlertDialog.Builder(this)
-                .setTitle("Agenda do MiMo")
-                .setMessage("Para mostrar seu próximo compromisso aqui no painel, "
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_calendar)
+                .titulo("Agenda do MiMo")
+                .mensagem("Para mostrar seu próximo compromisso aqui no painel, "
                         + "o Super MiMo precisa de permissão para ler sua agenda.\n\n"
                         + "Suas informações ficam apenas no seu celular.")
-                .setPositiveButton("Autorizar", (d, w) ->
+                .positivo("Autorizar", () ->
                         ActivityCompat.requestPermissions(MainActivity.this,
                                 new String[] { Manifest.permission.READ_CALENDAR },
                                 REQUEST_AGENDA))
-                .setNegativeButton("Agora não", null)
-                .show();
+                .negativo("Agora não", null)
+                .exibir();
     }
 
     private void refreshAgenda(boolean avisar) {
