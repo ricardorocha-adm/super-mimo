@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
@@ -16,21 +18,22 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Super MiMo — Tela 1: Painel Inicial.
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Ja sao REAIS:
- *  - localizacao (GPS do aparelho)
- *  - clima (Open-Meteo, gratuita e sem chave)
- *  - agenda (calendario do proprio celular)
- *
- * Seguem simulados por enquanto:
- *  - pulso de notificacoes
- *  - passos e sono (em backlog, conforme combinado)
+ * Cartao "Agora" (novidade): hora, data completa, fuso horario,
+ * temperatura e localizacao — todos reais e atualizados sozinhos.
+ * Localizacao, clima e agenda sao REAIS.
+ * O antigo cartao "Rotina & Bem-estar" foi removido: seus dados de
+ * passos e sono eram simulados e ficaram no backlog.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -40,15 +43,27 @@ public class MainActivity extends AppCompatActivity {
 
     private MemoryStore store;
 
-    // ----- Ainda simulados -----
+    // ----- Ainda simulado (proxima etapa: notificacoes) -----
     private static final String SIM_PULSO = "3 notificações importantes resumidas • Tudo em dia por aqui";
     private static final int SIM_PROGRESSO = 45;
-    private static final String SIM_PASSOS = "7.840";
-    private static final String SIM_SONO = "7h30";
 
     private View statusDot, agendaTrack, agendaFill;
-    private TextView txtStatusPill, txtGreeting, txtPlace, txtWeather;
+    private TextView txtStatusPill, txtGreeting;
+    private TextView txtHour, txtDateFull, txtPlace, txtWeather, txtWeatherDesc;
     private TextView txtAgendaResumo, txtEventoTitulo, btnVerDetalhes;
+
+    // ----- Relogio vivo -----
+    private final Handler relogio = new Handler(Looper.getMainLooper());
+    private boolean relogioAtivo = false;
+    private final Runnable tique = new Runnable() {
+        @Override
+        public void run() {
+            atualizarRelogio();
+            if (relogioAtivo) {
+                relogio.postDelayed(this, 20000);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,18 +78,20 @@ public class MainActivity extends AppCompatActivity {
 
         txtStatusPill = findViewById(R.id.txtStatusPill);
         txtGreeting = findViewById(R.id.txtGreeting);
+        txtHour = findViewById(R.id.txtHour);
+        txtDateFull = findViewById(R.id.txtDateFull);
         txtPlace = findViewById(R.id.txtPlace);
         txtWeather = findViewById(R.id.txtWeather);
+        txtWeatherDesc = findViewById(R.id.txtWeatherDesc);
         txtAgendaResumo = findViewById(R.id.txtAgendaResumo);
         txtEventoTitulo = findViewById(R.id.txtEventoTitulo);
         btnVerDetalhes = findViewById(R.id.btnVerDetalhes);
 
         TextView txtPulso = findViewById(R.id.txtPulsoResumo);
-        TextView txtPassos = findViewById(R.id.txtPassos);
-        TextView txtSono = findViewById(R.id.txtSono);
 
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
+        atualizarRelogio();
 
         showSavedPlaceAndWeather();
         startLocationAndWeather();
@@ -82,10 +99,8 @@ public class MainActivity extends AppCompatActivity {
         showSavedAgenda();
         startAgenda();
 
-        // ---------- Ainda simulados ----------
+        // ---------- Ainda simulado ----------
         txtPulso.setText(SIM_PULSO);
-        txtPassos.setText(SIM_PASSOS);
-        txtSono.setText(SIM_SONO);
 
         // ---------- Menu inferior ----------
         View navBar = findViewById(R.id.navBar);
@@ -100,10 +115,23 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
+        // Tocar no cartao Agora atualiza localizacao e clima na hora
+        View cardAgora = findViewById(R.id.cardAgora);
+        if (cardAgora != null) {
+            cardAgora.setOnClickListener(v -> {
+                atualizarRelogio();
+                refreshPlaceAndWeather(true);
+            });
+        }
         txtPlace.setOnClickListener(v -> refreshPlaceAndWeather(true));
         txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
 
-        // Tocar no cartao de agenda atualiza e, sem permissao, pede de novo
+        findViewById(R.id.cardPulso).setOnClickListener(v -> openChat(
+                "O que aconteceu no meu celular hoje? Me dê o resumo."));
+
+        findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
+                "Me mostre o resumo das notificações importantes de hoje."));
+
         findViewById(R.id.cardAgenda).setOnClickListener(v -> {
             if (AgendaHelper.temPermissao(this)) {
                 refreshAgenda(true);
@@ -121,18 +149,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         btnVerDetalhes.setOnClickListener(v -> openChat(buildPromptDetalhes()));
-
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
-                "Me mostre o resumo das notificações importantes de hoje."));
-
-        findViewById(R.id.cardPulso).setOnClickListener(v -> openChat(
-                "O que aconteceu no meu celular hoje? Me dê o resumo."));
-
-        findViewById(R.id.boxPassos).setOnClickListener(v -> openChat(
-                "Como estão meus passos e minha atividade hoje?"));
-
-        findViewById(R.id.boxSono).setOnClickListener(v -> openChat(
-                "Como foi meu sono e o que posso melhorar?"));
 
         // ---------- Atalhos rapidos ----------
         findViewById(R.id.chipOrganize).setOnClickListener(v -> openChat(
@@ -157,6 +173,74 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
+        iniciarRelogio();
+        if (LocationHelper.temPermissao(this)) {
+            refreshPlaceAndWeather(false);
+        }
+        if (AgendaHelper.temPermissao(this)) {
+            refreshAgenda(false);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        pararRelogio();
+    }
+
+    // ==================== RELOGIO, DATA E FUSO ====================
+
+    private void iniciarRelogio() {
+        if (relogioAtivo) {
+            return;
+        }
+        relogioAtivo = true;
+        relogio.post(tique);
+    }
+
+    private void pararRelogio() {
+        relogioAtivo = false;
+        relogio.removeCallbacks(tique);
+    }
+
+    /**
+     * Atualiza hora, data completa e fuso horario.
+     * Usa sempre o fuso do aparelho: se o usuario viajar, tudo se ajusta sozinho.
+     */
+    private void atualizarRelogio() {
+        try {
+            Locale ptBr = new Locale("pt", "BR");
+            Date agora = new Date();
+
+            SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm", ptBr);
+            txtHour.setText(horaFmt.format(agora));
+
+            SimpleDateFormat semanaFmt = new SimpleDateFormat("EEEE", ptBr);
+            String semana = capitalizar(semanaFmt.format(agora));
+
+            SimpleDateFormat restoFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", ptBr);
+            String resto = restoFmt.format(agora);
+
+            String fuso = "";
+            try {
+                fuso = TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT);
+            } catch (Exception ignored) {
+            }
+
+            if (fuso == null || fuso.isEmpty()) {
+                txtDateFull.setText(semana + ", " + resto);
+            } else {
+                txtDateFull.setText(semana + ", " + resto + " • " + fuso);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String capitalizar(String texto) {
+        if (texto == null || texto.isEmpty()) {
+            return "";
+        }
+        return texto.substring(0, 1).toUpperCase(new Locale("pt", "BR")) + texto.substring(1);
     }
 
     // ==================== STATUS DE CONEXAO ====================
@@ -176,9 +260,11 @@ public class MainActivity extends AppCompatActivity {
     private void showSavedPlaceAndWeather() {
         String place = store.getPlace();
         String weather = store.getWeather();
+        String desc = store.getWeatherDesc();
 
         txtPlace.setText(place.isEmpty() ? "Descobrindo sua localização…" : place);
         txtWeather.setText(weather.isEmpty() ? "--" : weather);
+        txtWeatherDesc.setText(desc);
     }
 
     private void startLocationAndWeather() {
@@ -243,6 +329,7 @@ public class MainActivity extends AppCompatActivity {
         if (!isOnline()) {
             String guardado = store.getWeather();
             txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
+            txtWeatherDesc.setText(store.getWeatherDesc());
             return;
         }
 
@@ -253,6 +340,7 @@ public class MainActivity extends AppCompatActivity {
             public void onWeather(String temperatura, String descricao) {
                 store.setWeather(temperatura, descricao);
                 txtWeather.setText(temperatura);
+                txtWeatherDesc.setText(descricao);
                 txtWeather.setContentDescription("Clima: " + descricao);
             }
 
@@ -260,6 +348,7 @@ public class MainActivity extends AppCompatActivity {
             public void onError(String erro) {
                 String guardado = store.getWeather();
                 txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
+                txtWeatherDesc.setText(store.getWeatherDesc());
             }
         });
     }
@@ -306,7 +395,6 @@ public class MainActivity extends AppCompatActivity {
 
         txtEventoTitulo.setText("Lendo sua agenda…");
 
-        // A leitura e rapida, mas rodamos em segundo plano para nao travar a tela.
         new Thread(() -> {
             final AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
 
@@ -320,8 +408,8 @@ public class MainActivity extends AppCompatActivity {
                 if (!r.erro.isEmpty()) {
                     String guardado = store.getNextEventTitle();
                     txtEventoTitulo.setText(guardado.isEmpty() ? "Agenda indisponível" : guardado);
-                    txtAgendaResumo.setText(guardado.isEmpty() ? "Não consegui ler sua agenda agora"
-                            : store.getNextEventSummary());
+                    txtAgendaResumo.setText(guardado.isEmpty()
+                            ? "Não consegui ler sua agenda agora" : store.getNextEventSummary());
                     return;
                 }
 
@@ -336,7 +424,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 String titulo = r.evento.titulo.isEmpty() ? "Compromisso sem título" : r.evento.titulo;
-                String quando = AgendaHelper.formatarQuando(r.evento.inicio, r.evento.diaInteiro);
+                String quando = AgendaHelper.descreverQuando(r.evento);
                 String local = r.evento.local;
 
                 StringBuilder texto = new StringBuilder();
@@ -349,7 +437,6 @@ public class MainActivity extends AppCompatActivity {
 
                 txtEventoTitulo.setText(titulo);
                 txtAgendaResumo.setText(texto.toString());
-
                 store.setNextEvent(titulo, quando, local, texto.toString());
 
                 applyProgress(r.totalProximos > 3 ? 75 : 45);
@@ -363,7 +450,7 @@ public class MainActivity extends AppCompatActivity {
         String local = store.getNextEventPlace();
 
         if (titulo.isEmpty() || titulo.startsWith("Toque para") || titulo.startsWith("Lendo")
-                || titulo.startsWith("Nenhum compromisso")) {
+                || titulo.startsWith("Nenhum compromisso") || titulo.startsWith("Agenda")) {
             return "O que eu tenho na minha agenda? Me ajude a organizar meu próximo compromisso.";
         }
 
@@ -401,6 +488,10 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 txtPlace.setText("Localização não autorizada");
                 txtWeather.setText("--");
+            }
+            // Depois da localizacao, convidamos para a agenda, se faltar permissao.
+            if (!AgendaHelper.temPermissao(this)) {
+                txtAgendaResumo.postDelayed(this::pedirPermissaoAgenda, 900);
             }
             return;
         }
@@ -487,7 +578,7 @@ public class MainActivity extends AppCompatActivity {
     // ==================== ENTRADA ANIMADA ====================
 
     private void playEntryAnimation() {
-        int[] ids = {R.id.cardPulso, R.id.cardAgenda, R.id.cardRotina, R.id.shortcutsRow};
+        int[] ids = {R.id.cardAgora, R.id.cardPulso, R.id.cardAgenda, R.id.shortcutsRow};
         int delay = 60;
         for (int id : ids) {
             View v = findViewById(id);
