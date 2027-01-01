@@ -1,598 +1,191 @@
 package com.supermimo.app;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+import android.graphics.Rect;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.animation.AlphaAnimation;
-import android.view.animation.AnimationSet;
-import android.view.animation.TranslateAnimation;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import androidx.annotation.NonNull;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Super MiMo — Tela 1: Painel Inicial.
- * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
- * A conversa fica no botao central do robo (ChatActivity).
+ * Super MiMo — Tela 2: Espaco de Conversa.
  *
- * Cartao "Agora": hora, data completa, fuso horario, temperatura e
- * localizacao — todos reais e atualizados sozinhos.
- * O fuso usa o calculo real do aparelho, ja com horario de verao,
- * para nao mostrar uma hora de diferenca como acontecia antes.
+ * Novidades desta versao:
+ *  - perguntas sobre data, hora e fuso sao respondidas pelo proprio app,
+ *    com o relogio do celular: nunca mais um horario errado;
+ *  - o fuso enviado ao cerebro e o REAL do aparelho, ja com horario de verao,
+ *    batendo exatamente com as configuracoes do Xiaomi;
+ *  - o clima e atualizado na hora, antes de cada pergunta, para nao
+ *    mostrar temperatura velha;
+ *  - emojis e separadores "---" sao removidos da resposta no codigo,
+ *    para o visual continuar limpo e elegante;
+ *  - a agenda vai completa e o MiMo fica proibido de inventar menus.
  */
-public class MainActivity extends AppCompatActivity {
-
-    public static final String EXTRA_PROMPT = "prompt_inicial";
-    private static final int REQUEST_LOCAL = 1201;
-    private static final int REQUEST_AGENDA = 1202;
+public class ChatActivity extends AppCompatActivity {
 
     private MemoryStore store;
+    private MiMoApi api;
+    private MiMoVoiceApi voiceApi;
+    private GoogleCloudVoiceApi googleCloudVoice;
+    private ChatAdapter adapter;
 
-    // ----- Ainda simulado (proxima etapa: notificacoes) -----
-    private static final String SIM_PULSO = "3 notificações importantes resumidas • Tudo em dia por aqui";
-    private static final int SIM_PROGRESSO = 45;
+    private RecyclerView chatList;
+    private EditText edtMessage;
+    private TextView txtTyping, txtChatStatus;
+    private View viewChatDot, viewChatDot2;
+    private ImageView btnSoundToggle;
 
-    private View statusDot, agendaTrack, agendaFill;
-    private TextView txtStatusPill, txtGreeting;
-    private TextView txtHour, txtDateFull, txtPlace, txtWeather, txtWeatherDesc;
-    private TextView txtAgendaResumo, txtEventoTitulo, btnVerDetalhes;
+    private TextToSpeech tts;
+    private MediaPlayer mediaPlayer;
+    private boolean ttsReady = false, waiting = false, avisoVozMostrado = false;
 
-    // ----- Relogio vivo -----
-    private final Handler relogio = new Handler(Looper.getMainLooper());
-    private boolean relogioAtivo = false;
-    private final Runnable tique = new Runnable() {
-        @Override
-        public void run() {
-            atualizarRelogio();
-            if (relogioAtivo) {
-                relogio.postDelayed(this, 20000);
-            }
-        }
-    };
+    private ActivityResultLauncher<Intent> speechLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_chat);
 
         store = new MemoryStore(this);
+        api = new MiMoApi();
+        voiceApi = new MiMoVoiceApi();
+        googleCloudVoice = new GoogleCloudVoiceApi();
 
-        statusDot = findViewById(R.id.viewStatusDot);
-        agendaTrack = findViewById(R.id.agendaProgressTrack);
-        agendaFill = findViewById(R.id.agendaProgressFill);
+        chatList = findViewById(R.id.chatList);
+        edtMessage = findViewById(R.id.edtMessage);
+        txtTyping = findViewById(R.id.txtTyping);
+        txtChatStatus = findViewById(R.id.txtChatStatus);
+        viewChatDot = findViewById(R.id.viewChatDot);
+        viewChatDot2 = findViewById(R.id.viewChatDot2);
+        btnSoundToggle = findViewById(R.id.btnSoundToggle);
 
-        txtStatusPill = findViewById(R.id.txtStatusPill);
-        txtGreeting = findViewById(R.id.txtGreeting);
-        txtHour = findViewById(R.id.txtHour);
-        txtDateFull = findViewById(R.id.txtDateFull);
-        txtPlace = findViewById(R.id.txtPlace);
-        txtWeather = findViewById(R.id.txtWeather);
-        txtWeatherDesc = findViewById(R.id.txtWeatherDesc);
-        txtAgendaResumo = findViewById(R.id.txtAgendaResumo);
-        txtEventoTitulo = findViewById(R.id.txtEventoTitulo);
-        btnVerDetalhes = findViewById(R.id.btnVerDetalhes);
+        ImageView btnBack = findViewById(R.id.btnBack);
+        ImageView btnChatSearch = findViewById(R.id.btnChatSearch);
+        ImageView btnChatSettings = findViewById(R.id.btnChatSettings);
+        ImageView btnPlus = findViewById(R.id.btnPlus);
+        ImageView btnMic = findViewById(R.id.btnMic);
+        ImageView btnLive = findViewById(R.id.btnLive);
+        ImageView btnSend = findViewById(R.id.btnSend);
 
-        TextView txtPulso = findViewById(R.id.txtPulsoResumo);
+        updateStatus();
+        updateSoundIcon();
 
-        updateConnectionStatus();
-        txtGreeting.setText(buildGreeting());
-        atualizarRelogio();
+        adapter = new ChatAdapter();
+        LinearLayoutManager lm = new LinearLayoutManager(this);
+        lm.setStackFromEnd(true);
+        chatList.setLayoutManager(lm);
+        chatList.setAdapter(adapter);
+        adapter.setOnAvatarClick(this::speakLastAnswer);
 
-        showSavedPlaceAndWeather();
-        startLocationAndWeather();
+        adapter.setMessages(store.loadChat());
+        if (adapter.getMessages().isEmpty()) {
+            addWelcomeMessage();
+        }
+        scrollToBottom();
 
-        showSavedAgenda();
-        startAgenda();
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = tts.setLanguage(new Locale("pt", "BR"));
+                ttsReady = (result != TextToSpeech.LANG_MISSING_DATA
+                        && result != TextToSpeech.LANG_NOT_SUPPORTED);
+                if (ttsReady) {
+                    tts.setSpeechRate(1.0f);
+                    tts.setPitch(1.0f);
+                }
+            }
+        });
 
-        // ---------- Ainda simulado ----------
-        txtPulso.setText(SIM_PULSO);
-
-        // ---------- Menu inferior ----------
         View navBar = findViewById(R.id.navBar);
         if (navBar != null) {
-            new NavBarHelper(this, navBar, NavBarHelper.TAB_HOME);
+            new NavBarHelper(this, navBar, NavBarHelper.TAB_MIMO);
         }
 
-        // ---------- Acoes ----------
-        findViewById(R.id.btnSearch).setOnClickListener(v ->
+        btnBack.setOnClickListener(v -> finish());
+        btnSoundToggle.setOnClickListener(v -> toggleSound());
+        btnChatSearch.setOnClickListener(v ->
                 startActivity(new Intent(this, SearchActivity.class)));
+        btnChatSettings.setOnClickListener(v -> showChatSettings());
+        btnSend.setOnClickListener(v -> sendMessage());
+        btnMic.setOnClickListener(v -> startVoiceInput());
+        btnLive.setOnClickListener(v -> Toast.makeText(this,
+                "Conversa por voz ao vivo chega no próximo pacote", Toast.LENGTH_SHORT).show());
+        btnPlus.setOnClickListener(v -> showPlusMenu());
 
-        findViewById(R.id.btnSettings).setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class)));
+        speechLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        ArrayList<String> texts = result.getData()
+                                .getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                        if (texts != null && !texts.isEmpty()) {
+                            edtMessage.setText(texts.get(0));
+                            sendMessage();
+                        }
+                    }
+                });
 
-        // Tocar no cartao Agora atualiza relogio, localizacao e clima na hora
-        View cardAgora = findViewById(R.id.cardAgora);
-        if (cardAgora != null) {
-            cardAgora.setOnClickListener(v -> {
-                atualizarRelogio();
-                refreshPlaceAndWeather(true);
-            });
+        String prompt = getIntent().getStringExtra(MainActivity.EXTRA_PROMPT);
+        if (prompt != null && !prompt.isEmpty()) {
+            edtMessage.setText(prompt);
+            edtMessage.postDelayed(this::sendMessage, 350);
+        } else {
+            focusInput(true);
         }
-        txtPlace.setOnClickListener(v -> refreshPlaceAndWeather(true));
-        txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
-
-        findViewById(R.id.cardPulso).setOnClickListener(v -> openChat(
-                "O que aconteceu no meu celular hoje? Me dê o resumo."));
-
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
-                "Me mostre o resumo das notificações importantes de hoje."));
-
-        findViewById(R.id.cardAgenda).setOnClickListener(v -> {
-            if (AgendaHelper.temPermissao(this)) {
-                refreshAgenda(true);
-            } else {
-                pedirPermissaoAgenda();
-            }
-        });
-
-        txtAgendaResumo.setOnClickListener(v -> {
-            if (AgendaHelper.temPermissao(this)) {
-                refreshAgenda(true);
-            } else {
-                pedirPermissaoAgenda();
-            }
-        });
-
-        btnVerDetalhes.setOnClickListener(v -> openChat(buildPromptDetalhes()));
-
-        // ---------- Atalhos rapidos ----------
-        findViewById(R.id.chipOrganize).setOnClickListener(v -> openChat(
-                "Organize meu dia: sugira uma priorização inteligente para hoje."));
-
-        findViewById(R.id.chipApps).setOnClickListener(v -> openChat(
-                "Quais aplicativos você pode me ajudar a usar no meu celular?"));
-
-        findViewById(R.id.chipFiles).setOnClickListener(v -> openChat(
-                "Como você pode me ajudar a encontrar arquivos no celular?"));
-
-        findViewById(R.id.chipAuto).setOnClickListener(v -> openChat(
-                "Que tarefas automáticas você pode fazer por mim no dia a dia?"));
-
-        // ---------- Barra de progresso e entrada animada ----------
-        applyProgress(SIM_PROGRESSO);
-        playEntryAnimation();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        updateConnectionStatus();
-        txtGreeting.setText(buildGreeting());
-        iniciarRelogio();
-        if (LocationHelper.temPermissao(this)) {
-            refreshPlaceAndWeather(false);
-        }
-        if (AgendaHelper.temPermissao(this)) {
-            refreshAgenda(false);
-        }
+        updateStatus();
+        updateSoundIcon();
     }
 
     @Override
-    protected void onPause() {
-        super.onPause();
-        pararRelogio();
-    }
-
-    // ==================== RELOGIO, DATA E FUSO ====================
-
-    private void iniciarRelogio() {
-        if (relogioAtivo) {
-            return;
-        }
-        relogioAtivo = true;
-        relogio.post(tique);
-    }
-
-    private void pararRelogio() {
-        relogioAtivo = false;
-        relogio.removeCallbacks(tique);
-    }
-
-    /**
-     * Atualiza hora, data completa e fuso horario.
-     * Usa o fuso real do aparelho, ja com horario de verao, para bater
-     * exatamente com o que o celular mostra nas configuracoes.
-     */
-    private void atualizarRelogio() {
-        try {
-            Locale ptBr = new Locale("pt", "BR");
-            Date agora = new Date();
-
-            SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm", ptBr);
-            txtHour.setText(horaFmt.format(agora));
-
-            SimpleDateFormat semanaFmt = new SimpleDateFormat("EEEE", ptBr);
-            String semana = capitalizar(semanaFmt.format(agora));
-
-            SimpleDateFormat restoFmt = new SimpleDateFormat("d 'de' MMMM 'de' yyyy", ptBr);
-            String resto = restoFmt.format(agora);
-
-            String fuso = TimeHelper.fusoCurto();
-
-            if (fuso == null || fuso.isEmpty()) {
-                txtDateFull.setText(semana + ", " + resto);
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AssistantHelper.REQUEST_ASSISTANT_ROLE) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this,
+                        "Pronto! O Super MiMo agora é o seu assistente digital.",
+                        Toast.LENGTH_LONG).show();
             } else {
-                txtDateFull.setText(semana + ", " + resto + " • " + fuso);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private String capitalizar(String texto) {
-        if (texto == null || texto.isEmpty()) {
-            return "";
-        }
-        return texto.substring(0, 1).toUpperCase(new Locale("pt", "BR")) + texto.substring(1);
-    }
-
-    // ==================== STATUS DE CONEXAO ====================
-
-    private void updateConnectionStatus() {
-        if (isOnline()) {
-            statusDot.setBackgroundResource(R.drawable.bg_dot_green);
-            txtStatusPill.setText("MiMo • Conectado ao Xiaomi 17 Ultra");
-        } else {
-            statusDot.setBackgroundResource(R.drawable.bg_dot_gray);
-            txtStatusPill.setText("MiMo • Sem internet • Funções locais");
-        }
-    }
-
-    // ==================== LOCALIZACAO E CLIMA ====================
-
-    private void showSavedPlaceAndWeather() {
-        String place = store.getPlace();
-        String weather = store.getWeather();
-        String desc = store.getWeatherDesc();
-
-        txtPlace.setText(place.isEmpty() ? "Descobrindo sua localização…" : place);
-        txtWeather.setText(weather.isEmpty() ? "--" : weather);
-        txtWeatherDesc.setText(desc);
-    }
-
-    private void startLocationAndWeather() {
-        if (LocationHelper.temPermissao(this)) {
-            refreshPlaceAndWeather(false);
-        } else {
-            txtPlace.setText("Toque para autorizar a localização");
-            txtWeather.setText("--");
-            ActivityCompat.requestPermissions(this, new String[] {
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-            }, REQUEST_LOCAL);
-        }
-    }
-
-    private void refreshPlaceAndWeather(boolean avisar) {
-        if (!LocationHelper.temPermissao(this)) {
-            txtPlace.setText("Toque para autorizar a localização");
-            ActivityCompat.requestPermissions(this, new String[] {
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-            }, REQUEST_LOCAL);
-            return;
-        }
-
-        txtPlace.setText("Descobrindo sua localização…");
-
-        LocationHelper.buscarLocalizacao(this, new LocationHelper.LocationListener() {
-            @Override
-            public void onLocation(double latitude, double longitude, String cidade) {
-                store.setLastCoords(latitude, longitude);
-
-                if (cidade != null && !cidade.isEmpty()) {
-                    store.setPlace(cidade);
-                    txtPlace.setText(cidade);
-                } else if (store.getPlace().isEmpty()) {
-                    txtPlace.setText("Localização encontrada");
-                } else {
-                    txtPlace.setText(store.getPlace());
-                }
-
-                buscarClima(latitude, longitude);
-            }
-
-            @Override
-            public void onError(String erro) {
-                String guardado = store.getPlace();
-                txtPlace.setText(guardado.isEmpty() ? "Localização indisponível" : guardado);
-
-                double lat = store.getLastLat();
-                double lon = store.getLastLon();
-                if (lat != 0 || lon != 0) {
-                    buscarClima(lat, lon);
-                } else if (avisar) {
-                    txtWeather.setText("--");
-                }
-            }
-        });
-    }
-
-    private void buscarClima(double latitude, double longitude) {
-        if (!isOnline()) {
-            String guardado = store.getWeather();
-            txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
-            txtWeatherDesc.setText(store.getWeatherDesc());
-            return;
-        }
-
-        txtWeather.setText("…");
-
-        WeatherHelper.buscarClima(latitude, longitude, new WeatherHelper.WeatherListener() {
-            @Override
-            public void onWeather(String temperatura, String descricao) {
-                store.setWeather(temperatura, descricao);
-                txtWeather.setText(temperatura);
-                txtWeatherDesc.setText(descricao);
-                txtWeather.setContentDescription("Clima: " + descricao);
-            }
-
-            @Override
-            public void onError(String erro) {
-                String guardado = store.getWeather();
-                txtWeather.setText(guardado.isEmpty() ? "--" : guardado);
-                txtWeatherDesc.setText(store.getWeatherDesc());
-            }
-        });
-    }
-
-    // ==================== AGENDA ====================
-
-    private void showSavedAgenda() {
-        String titulo = store.getNextEventTitle();
-        String resumo = store.getNextEventSummary();
-
-        txtEventoTitulo.setText(titulo.isEmpty() ? "Lendo sua agenda…" : titulo);
-        txtAgendaResumo.setText(resumo.isEmpty() ? "Buscando seus compromissos" : resumo);
-    }
-
-    private void startAgenda() {
-        if (AgendaHelper.temPermissao(this)) {
-            refreshAgenda(false);
-        } else {
-            txtEventoTitulo.setText("Toque para autorizar a agenda");
-            txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
-        }
-    }
-
-    private void pedirPermissaoAgenda() {
-        new AlertDialog.Builder(this)
-                .setTitle("Agenda do MiMo")
-                .setMessage("Para mostrar seu próximo compromisso aqui no painel, "
-                        + "o Super MiMo precisa de permissão para ler sua agenda.\n\n"
-                        + "Suas informações ficam apenas no seu celular.")
-                .setPositiveButton("Autorizar", (d, w) ->
-                        ActivityCompat.requestPermissions(MainActivity.this,
-                                new String[] { Manifest.permission.READ_CALENDAR },
-                                REQUEST_AGENDA))
-                .setNegativeButton("Agora não", null)
-                .show();
-    }
-
-    private void refreshAgenda(boolean avisar) {
-        if (!AgendaHelper.temPermissao(this)) {
-            txtEventoTitulo.setText("Toque para autorizar a agenda");
-            txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
-            return;
-        }
-
-        txtEventoTitulo.setText("Lendo sua agenda…");
-
-        new Thread(() -> {
-            final AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
-
-            runOnUiThread(() -> {
-                if (r.semPermissao) {
-                    txtEventoTitulo.setText("Toque para autorizar a agenda");
-                    txtAgendaResumo.setText("Deixe o MiMo ver seus compromissos");
-                    return;
-                }
-
-                if (!r.erro.isEmpty()) {
-                    String guardado = store.getNextEventTitle();
-                    txtEventoTitulo.setText(guardado.isEmpty() ? "Agenda indisponível" : guardado);
-                    txtAgendaResumo.setText(guardado.isEmpty()
-                            ? "Não consegui ler sua agenda agora" : store.getNextEventSummary());
-                    return;
-                }
-
-                if (r.evento == null) {
-                    String titulo = "Nenhum compromisso pela frente";
-                    String resumo = "Dia livre • nada marcado nas próximas semanas";
-                    txtEventoTitulo.setText(titulo);
-                    txtAgendaResumo.setText(resumo);
-                    store.setNextEvent(titulo, "", "", resumo);
-                    applyProgress(100);
-                    return;
-                }
-
-                String titulo = r.evento.titulo.isEmpty() ? "Compromisso sem título" : r.evento.titulo;
-                String quando = AgendaHelper.descreverQuando(r.evento);
-                String local = r.evento.local;
-
-                StringBuilder texto = new StringBuilder();
-                texto.append("Próximo compromisso ").append(quando.isEmpty() ? "em breve" : quando);
-                if (r.totalProximos > 1) {
-                    int outros = r.totalProximos - 1;
-                    texto.append(" • ").append(outros)
-                         .append(outros == 1 ? " outro compromisso" : " outros compromissos");
-                }
-
-                txtEventoTitulo.setText(titulo);
-                txtAgendaResumo.setText(texto.toString());
-                store.setNextEvent(titulo, quando, local, texto.toString());
-
-                applyProgress(r.totalProximos > 3 ? 75 : 45);
-            });
-        }).start();
-    }
-
-    private String buildPromptDetalhes() {
-        String titulo = store.getNextEventTitle();
-        String quando = store.getNextEventWhen();
-        String local = store.getNextEventPlace();
-
-        if (titulo.isEmpty() || titulo.startsWith("Toque para") || titulo.startsWith("Lendo")
-                || titulo.startsWith("Nenhum compromisso") || titulo.startsWith("Agenda")) {
-            return "O que eu tenho na minha agenda? Me ajude a organizar meu próximo compromisso.";
-        }
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("Me dê os detalhes e uma pauta preparatória do meu compromisso: ")
-          .append(titulo);
-        if (!quando.isEmpty()) {
-            sb.append(", ").append(quando);
-        }
-        if (!local.isEmpty()) {
-            sb.append(", em ").append(local);
-        }
-        sb.append(".");
-        return sb.toString();
-    }
-
-    // ==================== PERMISSOES ====================
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
-                                           @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-
-        boolean concedida = false;
-        for (int r : grantResults) {
-            if (r == PackageManager.PERMISSION_GRANTED) {
-                concedida = true;
-                break;
-            }
-        }
-
-        if (requestCode == REQUEST_LOCAL) {
-            if (concedida) {
-                refreshPlaceAndWeather(false);
-            } else {
-                txtPlace.setText("Localização não autorizada");
-                txtWeather.setText("--");
-            }
-            if (!AgendaHelper.temPermissao(this)) {
-                txtAgendaResumo.postDelayed(this::pedirPermissaoAgenda, 900);
-            }
-            return;
-        }
-
-        if (requestCode == REQUEST_AGENDA) {
-            if (concedida) {
-                refreshAgenda(true);
-            } else {
-                txtEventoTitulo.setText("Agenda não autorizada");
-                txtAgendaResumo.setText("Toque aqui para autorizar quando quiser");
+                AssistantHelper.showManualInstructions(this);
             }
         }
     }
 
-    // ==================== SAUDACAO ====================
+    // ==================== STATUS ====================
 
-    private String buildGreeting() {
-        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        String prefix;
-        if (hour >= 5 && hour < 12) {
-            prefix = "Bom dia";
-        } else if (hour >= 12 && hour < 18) {
-            prefix = "Boa tarde";
-        } else {
-            prefix = "Boa noite";
-        }
-        String name = extractName();
-        return name.isEmpty() ? prefix + "!" : prefix + ", " + name;
+    private void updateStatus() {
+        boolean online = isOnline();
+        int dot = online ? R.drawable.bg_dot_green : R.drawable.bg_dot_gray;
+        viewChatDot.setBackgroundResource(dot);
+        viewChatDot2.setBackgroundResource(dot);
+        txtChatStatus.setText(online ? "Conectado • Ativo" : "Sem internet • Funções locais");
     }
-
-    private String extractName() {
-        String profile = store.getProfile();
-        if (!profile.isEmpty()) {
-            try {
-                String lower = profile.toLowerCase();
-                int idx = lower.indexOf("me chamo ");
-                if (idx >= 0) {
-                    String rest = profile.substring(idx + 9).trim();
-                    StringBuilder name = new StringBuilder();
-                    for (char c : rest.toCharArray()) {
-                        if (Character.isLetter(c)) {
-                            name.append(c);
-                        } else {
-                            break;
-                        }
-                    }
-                    if (name.length() > 0) {
-                        String n = name.toString();
-                        return n.substring(0, 1).toUpperCase() + n.substring(1);
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return "Ricardo";
-    }
-
-    // ==================== NAVEGACAO ====================
-
-    private void openChat(String prompt) {
-        Intent i = new Intent(this, ChatActivity.class);
-        if (prompt != null && !prompt.isEmpty()) {
-            i.putExtra(EXTRA_PROMPT, prompt);
-        }
-        startActivity(i);
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-    }
-
-    // ==================== BARRA DE PROGRESSO ====================
-
-    private void applyProgress(int percent) {
-        if (agendaTrack == null || agendaFill == null) {
-            return;
-        }
-        final int p = Math.max(0, Math.min(100, percent));
-        agendaTrack.post(() -> {
-            int total = agendaTrack.getWidth();
-            ViewGroup.LayoutParams lp = agendaFill.getLayoutParams();
-            lp.width = (int) (total * (p / 100.0f));
-            agendaFill.setLayoutParams(lp);
-        });
-    }
-
-    // ==================== ENTRADA ANIMADA ====================
-
-    private void playEntryAnimation() {
-        int[] ids = {R.id.cardAgora, R.id.cardPulso, R.id.cardAgenda, R.id.shortcutsRow};
-        int delay = 60;
-        for (int id : ids) {
-            View v = findViewById(id);
-            if (v == null) {
-                continue;
-            }
-            AnimationSet set = new AnimationSet(true);
-            AlphaAnimation fade = new AlphaAnimation(0f, 1f);
-            fade.setDuration(420);
-            TranslateAnimation slide = new TranslateAnimation(0f, 0f, 24f, 0f);
-            slide.setDuration(420);
-            set.addAnimation(fade);
-            set.addAnimation(slide);
-            set.setStartOffset(delay);
-            v.startAnimation(set);
-            delay += 90;
-        }
-    }
-
-    // ==================== CONEXAO ====================
 
     private boolean isOnline() {
         try {
@@ -603,5 +196,665 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             return true;
         }
+    }
+
+    // ==================== SOM ====================
+
+    private void toggleSound() {
+        boolean novo = !store.isSoundOn();
+        store.setSoundOn(novo);
+        if (!novo) {
+            stopSpeaking();
+        }
+        updateSoundIcon();
+        Toast.makeText(this,
+                novo ? "Voz do MiMo ligada" : "Voz do MiMo desligada",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateSoundIcon() {
+        if (btnSoundToggle == null) {
+            return;
+        }
+        if (store.isSoundOn()) {
+            btnSoundToggle.setImageResource(R.drawable.ic_volume_on);
+            btnSoundToggle.setAlpha(1.0f);
+        } else {
+            btnSoundToggle.setImageResource(R.drawable.ic_volume_off);
+            btnSoundToggle.setAlpha(0.75f);
+        }
+    }
+
+    // ==================== COMPLEMENTOS ====================
+
+    private void showChatSettings() {
+        String[] options = {
+                "Perfil e ajustes do MiMo",
+                "Definir como assistente do celular",
+                "Permissões do celular",
+                "Limpar conversa"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Ajustes da conversa")
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        startActivity(new Intent(this, SettingsActivity.class));
+                    } else if (which == 1) {
+                        AssistantHelper.requestAssistantRole(this);
+                    } else if (which == 2) {
+                        showPermissionsDialog();
+                    } else {
+                        confirmClearChat();
+                    }
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void showPermissionsDialog() {
+        boolean temLocal = LocationHelper.temPermissao(this);
+        boolean temAgenda = AgendaHelper.temPermissao(this);
+
+        String mensagem = "Localização: " + (temLocal ? "autorizada" : "não autorizada")
+                + "\nAgenda: " + (temAgenda ? "autorizada" : "não autorizada")
+                + "\n\nAs duas permissões servem para o MiMo saber onde você está, "
+                + "como está o tempo aí e quais são os seus compromissos. "
+                + "Tudo fica guardado apenas no seu celular.";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Permissões do celular")
+                .setMessage(mensagem)
+                .setPositiveButton("Autorizar agora", (d, w) -> {
+                    ArrayList<String> faltando = new ArrayList<>();
+                    if (!temLocal) {
+                        faltando.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+                        faltando.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                    }
+                    if (!temAgenda) {
+                        faltando.add(android.Manifest.permission.READ_CALENDAR);
+                    }
+                    if (faltando.isEmpty()) {
+                        Toast.makeText(this, "Tudo autorizado por aqui.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        androidx.core.app.ActivityCompat.requestPermissions(this,
+                                faltando.toArray(new String[0]), 1301);
+                    }
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void confirmClearChat() {
+        new AlertDialog.Builder(this)
+                .setTitle("Limpar conversa")
+                .setMessage("Isso apaga o histórico desta conversa. Deseja continuar?")
+                .setPositiveButton("Limpar", (d, w) -> {
+                    adapter.setMessages(new ArrayList<>());
+                    store.saveChat(adapter.getMessages());
+                    addWelcomeMessage();
+                    scrollToBottom();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void showPlusMenu() {
+        String[] options = {"Câmera (chega em breve)", "Anexar arquivo (chega em breve)"};
+        new AlertDialog.Builder(this)
+                .setTitle("Adicionar")
+                .setItems(options, (d, which) ->
+                        Toast.makeText(this, options[which], Toast.LENGTH_SHORT).show())
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    // ==================== CONVERSA ====================
+
+    private void addWelcomeMessage() {
+        String name = extractName();
+        String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " Eu sou o MiMo, seu assistente pessoal.\n\n"
+                + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
+                + "Eu sei que horas são aí, como está o tempo, onde você está e o que vem pela frente na sua agenda. "
+                + "Quanto mais conversamos, mais eu fico do seu jeito.";
+        adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
+        store.saveChat(adapter.getMessages());
+    }
+
+    private void sendMessage() {
+        String text = edtMessage.getText().toString().trim();
+        if (text.isEmpty() || waiting) {
+            return;
+        }
+
+        if (!store.hasApiKey()) {
+            Toast.makeText(this, "Configure sua chave da API no perfil", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(this, SettingsActivity.class));
+            return;
+        }
+
+        edtMessage.setText("");
+        adapter.addMessage(new MemoryStore.ChatMessage("user", text));
+        store.saveChat(adapter.getMessages());
+        scrollToBottom();
+
+        // Data, hora e fuso: o proprio app responde, com o relogio do celular.
+        TimeHelper.Tipo tipo = TimeHelper.identificar(text);
+        if (tipo != TimeHelper.Tipo.NENHUM) {
+            responderNaHora(TimeHelper.responder(tipo, extractName()));
+            return;
+        }
+
+        waiting = true;
+        txtTyping.setVisibility(View.VISIBLE);
+        scrollToBottom();
+
+        // Clima fresquinho antes de perguntar, para nao usar valor velho.
+        atualizarClima(() -> enviarParaIA());
+    }
+
+    /** Resposta imediata, sem IA: usada para data, hora e fuso horario. */
+    private void responderNaHora(String resposta) {
+        if (resposta == null || resposta.isEmpty()) {
+            return;
+        }
+        waiting = true;
+        txtTyping.setVisibility(View.VISIBLE);
+        scrollToBottom();
+
+        edtMessage.postDelayed(() -> {
+            waiting = false;
+            txtTyping.setVisibility(View.GONE);
+            adapter.addMessage(new MemoryStore.ChatMessage("assistant", resposta));
+            store.saveChat(adapter.getMessages());
+            scrollToBottom();
+            speak(resposta);
+            focusInput(true);
+        }, 450);
+    }
+
+    /** Envia a conversa para o cerebro do MiMo. */
+    private void enviarParaIA() {
+        api.sendMessage(store.getApiKey(), buildPersonalityPrompt(), buildRealContext(),
+                adapter.getMessages(), new MiMoApi.Listener() {
+                    @Override
+                    public void onSuccess(String answer) {
+                        runOnUiThread(() -> {
+                            String limpo = limparResposta(answer);
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", limpo));
+                            store.saveChat(adapter.getMessages());
+                            scrollToBottom();
+                            speak(limpo);
+                            focusInput(true);
+                        });
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> {
+                            waiting = false;
+                            txtTyping.setVisibility(View.GONE);
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant",
+                                    "Não consegui responder agora. " + error));
+                            scrollToBottom();
+                            focusInput(true);
+                        });
+                    }
+                });
+    }
+
+    /**
+     * Atualiza localizacao e clima antes de perguntar, sem travar a conversa.
+     * Se demorar mais de 2,5 segundos ou algo falhar, seguimos com o que ha.
+     */
+    private void atualizarClima(Runnable pronto) {
+        if (pronto == null) {
+            return;
+        }
+        if (!LocationHelper.temPermissao(this) || !isOnline()) {
+            pronto.run();
+            return;
+        }
+
+        final boolean[] jaSeguiu = { false };
+        final Runnable seguir = () -> {
+            if (!jaSeguiu[0]) {
+                jaSeguiu[0] = true;
+                pronto.run();
+            }
+        };
+
+        new Handler(Looper.getMainLooper()).postDelayed(seguir, 2500);
+
+        LocationHelper.buscarLocalizacao(this, new LocationHelper.LocationListener() {
+            @Override
+            public void onLocation(double latitude, double longitude, String cidade) {
+                store.setLastCoords(latitude, longitude);
+                if (cidade != null && !cidade.isEmpty()) {
+                    store.setPlace(cidade);
+                }
+                WeatherHelper.buscarClima(latitude, longitude, new WeatherHelper.WeatherListener() {
+                    @Override
+                    public void onWeather(String temperatura, String descricao) {
+                        store.setWeather(temperatura, descricao);
+                        seguir.run();
+                    }
+
+                    @Override
+                    public void onError(String erro) {
+                        seguir.run();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String erro) {
+                seguir.run();
+            }
+        });
+    }
+
+    /**
+     * Deixa a resposta limpa: tira emojis e separadores de markdown,
+     * mantendo o texto elegante e legivel.
+     */
+    private String limparResposta(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String texto = raw.replace("\r\n", "\n");
+
+        String[] linhas = texto.split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (String linha : linhas) {
+            String t = linha.trim();
+            if (t.equals("---") || t.equals("----") || t.equals("-----")
+                    || t.equals("***") || t.equals("___") || t.startsWith("```")) {
+                continue;
+            }
+            sb.append(linha).append("\n");
+        }
+
+        return removerEmojis(sb.toString()).trim();
+    }
+
+    private String removerEmojis(String texto) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < texto.length(); ) {
+            int cp = texto.codePointAt(i);
+            int n = Character.charCount(cp);
+            if (!ehEmoji(cp)) {
+                sb.appendCodePoint(cp);
+            }
+            i += n;
+        }
+        return sb.toString().replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n");
+    }
+
+    private boolean ehEmoji(int cp) {
+        return (cp >= 0x1F000 && cp <= 0x1FAFF)
+                || (cp >= 0x2600 && cp <= 0x27BF)
+                || (cp >= 0x1F1E6 && cp <= 0x1F1FF)
+                || (cp >= 0x2B00 && cp <= 0x2BFF)
+                || cp == 0xFE0F || cp == 0x200D || cp == 0x2049 || cp == 0x2122;
+    }
+
+    // ==================== PERSONALIDADE ====================
+
+    /** Personalidade, perfil e memorias. Sem dados do aparelho. */
+    private String buildPersonalityPrompt() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Seu nome e MiMo. Voce e o assistente pessoal do app Super MiMo, ")
+          .append("criado para ser prestativo, elegante, direto e caloroso. ")
+          .append("Responda sempre em portugues do Brasil, de forma clara e organizada. ")
+          .append("Use **negrito** para destaques, titulos em linhas proprias e listas com hifen. ")
+          .append("NUNCA use emojis de nenhum tipo nas respostas. ")
+          .append("Nao use linhas separadoras como ---. ")
+          .append("Seja breve quando a pergunta for simples, e completo quando o usuario pedir detalhes. ");
+
+        sb.append("\n\nREGRAS SOBRE O APP SUPER MIMO (obrigatorias):\n")
+          .append("- Nunca invente menus, botoes, telas, permissoes ou configuracoes que nao existam.\n")
+          .append("- Se voce nao tiver uma informacao, diga apenas que ainda nao tem esse dado e sugira, ")
+          .append("com delicadeza, abrir o painel inicial do app.\n")
+          .append("- Nunca mande o usuario procurar algo que nao existe no Super MiMo.\n")
+          .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n")
+          .append("- Nunca calcule ou informe datas e horarios por conta propria: use apenas os dados fornecidos.\n");
+
+        String profile = store.getProfile();
+        if (!profile.isEmpty()) {
+            sb.append("\nSobre o usuario (siga sempre): ").append(profile);
+        }
+        String memory = store.getMemory();
+        if (!memory.isEmpty()) {
+            sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
+        }
+        return sb.toString();
+    }
+
+    // ==================== DADOS REAIS DO CELULAR ====================
+
+    private String buildRealContext() {
+        StringBuilder sb = new StringBuilder();
+
+        String dataExtenso = "";
+        String horaAgora = "";
+        String fuso = TimeHelper.fusoCompleto();
+
+        try {
+            Locale ptBr = new Locale("pt", "BR");
+            Date agora = new Date();
+
+            SimpleDateFormat diaFmt = new SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", ptBr);
+            dataExtenso = diaFmt.format(agora);
+
+            SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm", ptBr);
+            horaAgora = horaFmt.format(agora);
+        } catch (Exception ignored) {
+        }
+
+        sb.append("DADOS REAIS E OBRIGATORIOS DO CELULAR DO USUARIO NESTE MOMENTO\n");
+        sb.append("Estes dados vem do aparelho agora mesmo e sao a UNICA verdade sobre tempo, ")
+          .append("lugar e agenda. Ignore qualquer outra nocao de data que voce tenha internamente, ")
+          .append("e ignore datas que tenham aparecido em mensagens anteriores desta conversa.\n\n");
+
+        if (!dataExtenso.isEmpty()) {
+            sb.append("- HOJE E: ").append(dataExtenso).append("\n");
+        }
+        if (!horaAgora.isEmpty()) {
+            sb.append("- HORA ATUAL: ").append(horaAgora).append("\n");
+        }
+
+        if (fuso != null && !fuso.isEmpty()) {
+            sb.append("- FUSO HORARIO REAL DO APARELHO: ").append(fuso).append("\n");
+            String nomeFuso = TimeHelper.nomeDoFuso();
+            if (nomeFuso != null && !nomeFuso.isEmpty()) {
+                sb.append("- NOME DO FUSO: ").append(nomeFuso).append("\n");
+            }
+            if (TimeHelper.emHorarioDeVerao()) {
+                sb.append("- HORARIO DE VERAO: ativo neste momento\n");
+            }
+        }
+
+        sb.append("\nREGRA ABSOLUTA: nunca calcule datas, dias da semana ou horarios por conta propria. ")
+          .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
+          .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
+
+        sb.append("Se o usuario perguntar o fuso horario, copie exatamente o valor informado ")
+          .append("acima. Nunca calcule deslocamentos por conta propria.\n\n");
+
+        String place = store.getPlace();
+        if (!place.isEmpty()) {
+            sb.append("- LOCALIZACAO ATUAL DO USUARIO: ").append(place).append("\n");
+        } else {
+            sb.append("- LOCALIZACAO: ainda nao autorizada pelo usuario\n");
+        }
+
+        String weather = store.getWeather();
+        String weatherDesc = store.getWeatherDesc();
+        if (!weather.isEmpty()) {
+            sb.append("- CLIMA AGORA NESSE LOCAL: ").append(weather);
+            if (weatherDesc != null && !weatherDesc.isEmpty()) {
+                sb.append(", ").append(weatherDesc.toLowerCase(new Locale("pt", "BR")));
+            }
+            sb.append(" (dado verificado ha instantes)\n");
+        } else {
+            sb.append("- CLIMA: ainda nao consultado (basta abrir o painel inicial)\n");
+        }
+
+        sb.append("\n");
+
+        if (AgendaHelper.temPermissao(this)) {
+            AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
+
+            if (r.semPermissao) {
+                sb.append("- AGENDA: sem permissao de leitura\n");
+            } else if (!r.erro.isEmpty()) {
+                sb.append("- AGENDA: nao foi possivel ler agora\n");
+            } else if (r.proximos == null || r.proximos.isEmpty()) {
+                sb.append("- AGENDA: nenhum compromisso marcado para as proximas semanas\n");
+            } else {
+                sb.append("- AGENDA REAL DO USUARIO (proximos compromissos, em ordem):\n");
+                sb.append(AgendaHelper.descreverLista(r.proximos));
+                sb.append("- Total de compromissos encontrados nas proximas 4 semanas: ")
+                  .append(r.totalProximos).append("\n");
+                if (r.totalProximos > r.proximos.size()) {
+                    sb.append("- Obs.: estou listando apenas os ").append(r.proximos.size())
+                      .append(" primeiros de ").append(r.totalProximos).append(".\n");
+                }
+            }
+        } else {
+            sb.append("- AGENDA: o usuario ainda nao autorizou a leitura do calendario. ")
+              .append("Neste caso, explique com simpatia que basta abrir o painel inicial ")
+              .append("e tocar no cartao Agenda para autorizar.\n");
+
+            String guardado = store.getNextEventTitle();
+            if (!guardado.isEmpty()) {
+                sb.append("- Ultimo compromisso que ficou guardado: ").append(guardado);
+                String quando = store.getNextEventWhen();
+                if (quando != null && !quando.isEmpty()) {
+                    sb.append(", ").append(quando);
+                }
+                sb.append("\n");
+            }
+        }
+
+        sb.append("\nCOMO USAR ESTES DADOS:\n")
+          .append("- Ao falar de agenda, cite os compromissos listados acima, com dia e horario.\n")
+          .append("- Compromissos marcados como 'dia todo' ocupam o dia inteiro: nunca diga que ja passaram.\n")
+          .append("- Compromissos marcados como 'acontecendo agora' estao em andamento neste momento.\n")
+          .append("- Se o usuario perguntar o que tem na agenda de hoje, filtre os que sao de hoje.\n")
+          .append("- Use exatamente a temperatura informada acima, nunca um valor diferente.\n");
+
+        return sb.toString();
+    }
+
+    private String extractName() {
+        String profile = store.getProfile();
+        if (profile.isEmpty()) {
+            return "";
+        }
+        try {
+            String lower = profile.toLowerCase();
+            int idx = lower.indexOf("me chamo ");
+            if (idx >= 0) {
+                String rest = profile.substring(idx + 9).trim();
+                StringBuilder name = new StringBuilder();
+                for (char c : rest.toCharArray()) {
+                    if (Character.isLetter(c)) {
+                        name.append(c);
+                    } else {
+                        break;
+                    }
+                }
+                if (name.length() > 0) {
+                    String n = name.toString();
+                    return n.substring(0, 1).toUpperCase() + n.substring(1);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    // ==================== VOZ ====================
+
+    private void speakLastAnswer() {
+        List<MemoryStore.ChatMessage> msgs = adapter.getMessages();
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            if (!"user".equals(msgs.get(i).role)) {
+                speak(msgs.get(i).text);
+                return;
+            }
+        }
+    }
+
+    private void speak(String text) {
+        if (!store.isSoundOn()) {
+            return;
+        }
+        String toSpeak = text.length() > 900 ? text.substring(0, 900) : text;
+        String mode = store.getVoiceMode();
+        if ("gcloud".equals(mode) && isOnline() && store.hasGoogleCloudKey()) {
+            speakWithGoogleCloud(toSpeak);
+        } else if ("mimo".equals(mode) && isOnline() && store.hasApiKey()) {
+            speakWithMiMoVoice(toSpeak);
+        } else {
+            speakWithGoogle(toSpeak);
+        }
+    }
+
+    private void speakWithGoogleCloud(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        googleCloudVoice.synthesize(store.getGoogleCloudKey(), clean,
+                store.getGoogleCloudVoice(), new GoogleCloudVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "mp3"));
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        if (!avisoVozMostrado) {
+                            avisoVozMostrado = true;
+                            runOnUiThread(() -> Toast.makeText(ChatActivity.this,
+                                    "Voz Google Cloud falhou — usando reserva.",
+                                    Toast.LENGTH_LONG).show());
+                        }
+                        runOnUiThread(() -> {
+                            if (store.hasApiKey() && isOnline()) {
+                                speakWithMiMoVoice(text);
+                            } else {
+                                speakWithGoogle(text);
+                            }
+                        });
+                    }
+                });
+    }
+
+    private void speakWithMiMoVoice(String text) {
+        String clean = text.replaceAll("[*_#`]", "");
+        voiceApi.synthesize(store.getApiKey(), clean, store.getVoiceId(),
+                new MiMoVoiceApi.VoiceListener() {
+                    @Override
+                    public void onSuccess(byte[] audioBytes) {
+                        runOnUiThread(() -> playAudioBytes(audioBytes, "wav"));
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        runOnUiThread(() -> speakWithGoogle(text));
+                    }
+                });
+    }
+
+    private void playAudioBytes(byte[] audioBytes, String extension) {
+        try {
+            stopSpeaking();
+            File temp = new File(getCacheDir(), "mimo_voice." + extension);
+            FileOutputStream fos = new FileOutputStream(temp);
+            fos.write(audioBytes);
+            fos.close();
+            mediaPlayer = new MediaPlayer();
+            mediaPlayer.setDataSource(temp.getAbsolutePath());
+            mediaPlayer.prepare();
+            mediaPlayer.start();
+            mediaPlayer.setOnCompletionListener(mp -> stopSpeaking());
+        } catch (Exception e) {
+            speakWithGoogle("Não consegui tocar o áudio agora.");
+        }
+    }
+
+    private void speakWithGoogle(String text) {
+        if (ttsReady && tts != null) {
+            tts.setPitch(store.isGoogleMaleVoice() ? 0.85f : 1.0f);
+            tts.setSpeechRate(1.0f);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mimo_reply");
+        }
+    }
+
+    private void stopSpeaking() {
+        try {
+            if (mediaPlayer != null) {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.stop();
+                }
+                mediaPlayer.release();
+                mediaPlayer = null;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (tts != null) {
+                tts.stop();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ==================== MICROFONE ====================
+
+    private void startVoiceInput() {
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com o MiMo");
+            speechLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Reconhecimento de voz não disponível.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ==================== FOCO E ROLAGEM ====================
+
+    private void focusInput(boolean showKeyboard) {
+        edtMessage.setFocusableInTouchMode(true);
+        edtMessage.requestFocus();
+        edtMessage.setSelection(edtMessage.getText().length());
+        if (showKeyboard) {
+            showKeyboardWithRetry(350);
+            showKeyboardWithRetry(900);
+        }
+    }
+
+    private void showKeyboardWithRetry(int delayMs) {
+        edtMessage.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && !isKeyboardVisible()) {
+                edtMessage.requestFocus();
+                imm.showSoftInput(edtMessage, 0);
+            }
+        }, delayMs);
+    }
+
+    private boolean isKeyboardVisible() {
+        View content = findViewById(android.R.id.content);
+        if (content == null) {
+            return false;
+        }
+        Rect r = new Rect();
+        content.getWindowVisibleDisplayFrame(r);
+        int screenHeight = content.getHeight();
+        return (screenHeight - r.bottom) > (screenHeight * 0.15);
+    }
+
+    private void scrollToBottom() {
+        chatList.post(() -> {
+            int count = adapter.getItemCount();
+            if (count > 0) {
+                chatList.scrollToPosition(count - 1);
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopSpeaking();
+        if (tts != null) {
+            tts.shutdown();
+        }
+        super.onDestroy();
     }
 }
