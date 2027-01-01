@@ -103,7 +103,7 @@
             android:layout_marginTop="4dp"
             android:includeFontPadding="false"
             android:text="12 mensagens"
-            android:textColor="#6E8494"
+            android:textColor="@color/texto_suave"
             android:textSize="11sp" />
     </LinearLayout>
 
