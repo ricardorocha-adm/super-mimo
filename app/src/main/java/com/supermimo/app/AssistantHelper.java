@@ -2,6 +2,7 @@ package com.supermimo.app;
 
 import android.app.Activity;
 import android.app.role.RoleManager;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.provider.Settings;
@@ -22,7 +23,7 @@ public class AssistantHelper {
     public static void requestAssistantRole(Activity activity) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                RoleManager rm = (RoleManager) activity.getSystemService(ROLE_SERVICE);
+                RoleManager rm = (RoleManager) activity.getSystemService(Context.ROLE_SERVICE);
                 if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
                     if (rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
                         Toast.makeText(activity,
