@@ -15,7 +15,6 @@
         android:supportsRtl="true"
         android:theme="@style/SuperMimoTheme">
 
-        <!-- Tela 1: Painel Inicial -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -26,14 +25,41 @@
             </intent-filter>
         </activity>
 
-        <!-- Tela 2: Espaco de Conversa -->
         <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="true" />
         <activity android:name=".SearchActivity" android:exported="false" />
         <activity android:name=".HistoryActivity" android:exported="false" />
+
+        <!-- Super MiMo como assistente digital do celular -->
+        <service
+            android:name=".MiMoVoiceInteractionService"
+            android:exported="true"
+            android:label="Super MiMo"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/mimo_interaction_service" />
+        </service>
+
+        <service
+            android:name=".MiMoSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".MiMoRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_RECOGNIZER">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
