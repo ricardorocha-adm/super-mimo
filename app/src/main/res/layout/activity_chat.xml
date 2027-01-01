@@ -256,4 +256,12 @@
             android:layout_height="44dp"
             android:background="@drawable/bg_send"
             android:contentDescription="Enviar"
-            android:padding="10Server is busy. Wait a minute or two and try again.
+            android:padding="10dp"
+            android:src="@drawable/ic_send" />
+    </LinearLayout>
+
+    <!-- Menu inferior -->
+    <include
+        android:id="@+id/navBar"
+        layout="@layout/view_nav_bar" />
+</LinearLayout>
