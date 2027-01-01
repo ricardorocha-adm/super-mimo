@@ -7,152 +7,142 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- Cabeçalho: o tema reserva espaço para a barra de status. -->
-    <LinearLayout
+    <!-- CABECALHO EM TRES PARTES: esquerda, centro e direita.
+         O seletor de espaco fica centralizado na tela. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
+        android:paddingStart="8dp"
         android:paddingTop="8dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="8dp"
         android:paddingBottom="8dp">
 
-        <ImageView
-            android:id="@+id/btnBack"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Voltar"
-            android:padding="9dp"
-            android:src="@drawable/ic_back" />
-
-        <FrameLayout
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="4dp">
+        <!-- ESQUERDA: voltar + avatar com sinal de conexao -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start|center_vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <ImageView
+                android:id="@+id/btnBack"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_gravity="center"
-                android:contentDescription="MiMo"
-                android:src="@drawable/ic_mascot" />
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Voltar"
+                android:padding="9dp"
+                android:src="@drawable/ic_back" />
 
-            <View
-                android:id="@+id/viewChatDot"
-                android:layout_width="10dp"
-                android:layout_height="10dp"
-                android:layout_gravity="bottom|end"
-                android:layout_marginEnd="2dp"
-                android:layout_marginBottom="2dp"
-                android:background="@drawable/bg_dot_green" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:id="@+id/btnSpacePicker"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_space_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="10dp"
-                android:paddingEnd="8dp">
-
-                <TextView
-                    android:id="@+id/txtSpaceIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:text="📥"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/txtSpaceName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:maxEms="9"
-                    android:maxLines="1"
-                    android:text="MiMo Hub"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+            <FrameLayout
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="2dp">
 
                 <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="Trocar de espaço"
-                    android:src="@drawable/ic_chevron_down" />
-            </LinearLayout>
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="MiMo"
+                    android:src="@drawable/ic_mascot" />
 
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
+                <!-- Unico sinal de conexao: verde quando ha internet,
+                     cinza quando esta sem. -->
                 <View
-                    android:id="@+id/viewChatDot2"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
+                    android:id="@+id/viewChatDot"
+                    android:layout_width="11dp"
+                    android:layout_height="11dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_marginEnd="2dp"
+                    android:layout_marginBottom="2dp"
                     android:background="@drawable/bg_dot_green" />
-
-                <TextView
-                    android:id="@+id/txtChatStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:maxLines="1"
-                    android:text="Conectado • Ativo"
-                    android:textColor="@color/texto_suave"
-                    android:textSize="11sp" />
-            </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/btnSoundToggle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Som do MiMo"
-            android:padding="9dp"
-            android:src="@drawable/ic_sound_on" />
+        <!-- CENTRO: seletor de espaco, centralizado na tela -->
+        <LinearLayout
+            android:id="@+id/btnSpacePicker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_space_chip"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="8dp">
 
-        <ImageView
-            android:id="@+id/btnChatSearch"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Buscar"
-            android:padding="9dp"
-            android:src="@drawable/ic_search" />
+            <TextView
+                android:id="@+id/txtSpaceIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="📥"
+                android:textSize="13sp" />
 
-        <ImageView
-            android:id="@+id/btnChatSettings"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Mais opções"
-            android:padding="9dp"
-            android:src="@drawable/ic_settings" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/txtSpaceName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxEms="8"
+                android:maxLines="1"
+                android:text="MiMo Hub"
+                android:textColor="@color/texto_claro"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
-    <!-- A conversa ocupa apenas a altura disponível. -->
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="Trocar de espaço"
+                android:src="@drawable/ic_chevron_down" />
+        </LinearLayout>
+
+        <!-- DIREITA: som, busca e opcoes -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/btnSoundToggle"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Som do MiMo"
+                android:padding="9dp"
+                android:src="@drawable/ic_sound_on" />
+
+            <ImageView
+                android:id="@+id/btnChatSearch"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Buscar"
+                android:padding="9dp"
+                android:src="@drawable/ic_search" />
+
+            <ImageView
+                android:id="@+id/btnChatSettings"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Mais opções"
+                android:padding="9dp"
+                android:src="@drawable/ic_settings" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- AREA DA CONVERSA -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -164,7 +154,7 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingStart="14dp"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="14dp"
             android:paddingBottom="8dp"
             android:scrollbars="none" />
@@ -187,7 +177,7 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- A caixa fica diretamente abaixo da conversa. -->
+    <!-- CAIXA DE ESCREVER -->
     <LinearLayout
         android:id="@+id/composerArea"
         android:layout_width="match_parent"
@@ -267,7 +257,7 @@
                     android:padding="9dp"
                     android:src="@drawable/ic_live" />
 
-                <!-- Área de toque confortável; círculo visual menor. -->
+                <!-- Area de toque confortavel, com circulo visual menor. -->
                 <FrameLayout
                     android:layout_width="44dp"
                     android:layout_height="40dp"
