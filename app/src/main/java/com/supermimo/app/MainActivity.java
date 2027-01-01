@@ -30,9 +30,11 @@ import java.util.Locale;
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Regra do cartao Radar MiMo: o corpo do cartao nao envia mensagem.
- * Somente o botao "Ver resumo" abre a conversa e pede o resumo.
- * Todos os avisos usam o padrao elegante do DialogHelper.
+ * Regras desta versao:
+ *  - O corpo do cartao Radar MiMo nao envia mensagem. So o botao "Ver resumo".
+ *  - O botao "Ver detalhes" da Agenda abre uma caixa com os proximos dias.
+ *    So vai para a conversa quando o usuario escolhe um compromisso la dentro.
+ *  - Todos os avisos usam o padrao elegante do DialogHelper.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -144,7 +146,6 @@ public class MainActivity extends AppCompatActivity {
             botaoResumo.setOnClickListener(v -> aoTocarEmVerResumo());
         }
 
-        // Botao de controle: circulo com sinal de mais
         if (btnRadarControl != null) {
             btnRadarControl.setOnClickListener(v -> mostrarControleDoRadar());
         }
@@ -166,7 +167,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        btnVerDetalhes.setOnClickListener(v -> openChat(buildPromptDetalhes()));
+        // "Ver detalhes" agora abre a caixa da agenda, sem sair do painel.
+        btnVerDetalhes.setOnClickListener(v -> abrirCaixaDaAgenda());
 
         // ---------- Atalhos rapidos ----------
         findViewById(R.id.chipOrganize).setOnClickListener(v -> openChat(
@@ -257,7 +259,6 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== RADAR MIMO ====================
 
-    /** Atualiza o cartao do Radar com os dados reais de notificacoes. */
     private void atualizarRadar() {
         try {
             boolean ligado = NotificationHelper.temPermissao(this);
@@ -283,10 +284,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Acao exclusiva do botao "Ver resumo".
-     * Possui protecao contra toques repetidos, para evitar mensagens duplicadas.
-     */
     private void aoTocarEmVerResumo() {
         long agora = System.currentTimeMillis();
 
@@ -332,7 +329,6 @@ public class MainActivity extends AppCompatActivity {
         botao.setAlpha(habilitado ? 1.0f : 0.5f);
     }
 
-    /** Explica com carinho e leva o usuario ate a tela certa do Android. */
     private void explicarPermissaoDoRadar() {
         DialogHelper.mostrar(this)
                 .icone(R.drawable.ic_radar)
@@ -362,10 +358,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Painel de controle do Radar MiMo, aberto pelo botao de circulo
-     * com sinal de mais no cartao.
-     */
     private void mostrarControleDoRadar() {
         boolean ligado = NotificationHelper.temPermissao(this);
 
@@ -645,27 +637,60 @@ public class MainActivity extends AppCompatActivity {
         }).start();
     }
 
-    private String buildPromptDetalhes() {
-        String titulo = store.getNextEventTitle();
-        String quando = store.getNextEventWhen();
-        String local = store.getNextEventPlace();
+    // ==================== CAIXA DA AGENDA ====================
 
-        if (titulo.isEmpty() || titulo.startsWith("Toque para") || titulo.startsWith("Lendo")
-                || titulo.startsWith("Nenhum compromisso") || titulo.startsWith("Agenda")) {
-            return "O que eu tenho na minha agenda? Me ajude a organizar meu próximo compromisso.";
+    /**
+     * Abre a caixa elegante com os compromissos dos proximos 7 dias.
+     * O usuario continua no painel: so vai para a conversa se escolher
+     * um compromisso ou pedir o resumo da semana.
+     */
+    private void abrirCaixaDaAgenda() {
+        if (!AgendaHelper.temPermissao(this)) {
+            pedirPermissaoAgenda();
+            return;
         }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("Me dê os detalhes e uma pauta preparatória do meu compromisso: ")
-          .append(titulo);
-        if (!quando.isEmpty()) {
-            sb.append(", ").append(quando);
-        }
-        if (!local.isEmpty()) {
-            sb.append(", em ").append(local);
-        }
-        sb.append(".");
-        return sb.toString();
+        btnVerDetalhes.setEnabled(false);
+        btnVerDetalhes.setAlpha(0.5f);
+
+        new Thread(() -> {
+            final AgendaHelper.SemanaResultado r =
+                    AgendaHelper.buscarProximosDias(this, AgendaHelper.DIAS_DA_CAIXA);
+
+            runOnUiThread(() -> {
+                btnVerDetalhes.setEnabled(true);
+                btnVerDetalhes.setAlpha(1.0f);
+
+                if (isFinishing()) {
+                    return;
+                }
+
+                if (r.semPermissao) {
+                    pedirPermissaoAgenda();
+                    return;
+                }
+
+                if (!r.erro.isEmpty()) {
+                    DialogHelper.mostrar(this)
+                            .icone(R.drawable.ic_calendar)
+                            .titulo("Agenda indisponível")
+                            .mensagem(r.erro + "\n\nTente novamente em instantes.")
+                            .positivo("Entendi", null)
+                            .exibir();
+                    return;
+                }
+
+                AgendaDialogHelper.mostrar(
+                        this,
+                        r.eventos,
+                        (evento, descricao) -> openChat(
+                                "Me dê os detalhes e uma pauta preparatória do meu compromisso: "
+                                        + descricao + "."),
+                        () -> openChat("Faça um resumo da minha semana: o que tenho na agenda "
+                                + "nos próximos dias e o que merece mais atenção.")
+                );
+            });
+        }).start();
     }
 
     // ==================== PERMISSOES ====================
