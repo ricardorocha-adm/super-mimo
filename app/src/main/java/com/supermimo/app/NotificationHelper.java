@@ -22,14 +22,20 @@ import java.util.Locale;
  * Privacidade em primeiro lugar:
  *  - tudo fica guardado apenas dentro do aparelho;
  *  - codigos de verificacao, senhas e numeros de cartao sao escondidos;
- *  - notificacoes permanentes do sistema sao ignoradas;
+ *  - o usuario escolhe se quer ver tambem as notificacoes do sistema;
  *  - o usuario pode apagar tudo quando quiser.
+ *
+ * Filtro em tres niveis:
+ *  - entram sempre: seguranca, atualizacoes, bateria, armazenamento, permissoes;
+ *  - entram: aplicativos de mensagem, banco, email e calendario;
+ *  - ficam de fora: apenas o que e ruido puro (musica tocando, GPS ativo, download).
  */
 public class NotificationHelper {
 
     private static final String PREFS = "supermimo_radar";
     private static final String CHAVE_ITENS = "itens";
     private static final String CHAVE_ULTIMO = "ultimo_resumo";
+    private static final String CHAVE_SISTEMA = "incluir_sistema";
 
     /** Limite de notificacoes guardadas ao mesmo tempo. */
     private static final int MAX_ITENS = 60;
@@ -41,6 +47,7 @@ public class NotificationHelper {
         public String titulo = "";
         public String texto = "";
         public long quando = 0;
+        public boolean doSistema = false;
     }
 
     // ==================== PERMISSAO ====================
@@ -61,10 +68,8 @@ public class NotificationHelper {
                 if (p.equalsIgnoreCase(meu)) {
                     return true;
                 }
-                // Alguns aparelhos guardam em formato abreviado.
                 ComponentName cn = ComponentName.unflattenFromString(p);
-                if (cn != null
-                        && cn.getPackageName().equals(context.getPackageName())) {
+                if (cn != null && cn.getPackageName().equals(context.getPackageName())) {
                     return true;
                 }
             }
@@ -83,6 +88,26 @@ public class NotificationHelper {
         }
     }
 
+    // ==================== PREFERENCIA: NOTIFICACOES DO SISTEMA ====================
+
+    /** O Radar deve guardar tambem as notificacoes do sistema? Padrao: sim. */
+    public static boolean incluirSistema(Context context) {
+        try {
+            return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(CHAVE_SISTEMA, true);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    public static void setIncluirSistema(Context context, boolean incluir) {
+        try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(CHAVE_SISTEMA, incluir).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     // ==================== GUARDAR ====================
 
     /** Guarda uma notificacao nova, ja filtrada. */
@@ -98,12 +123,16 @@ public class NotificationHelper {
 
             String t = limpar(titulo);
             String d = limpar(texto);
+            boolean sistema = ehDoSistema(pacote);
+
             String nome = nomeApp == null || nomeApp.trim().isEmpty()
                     ? nomeBonitoDoPacote(pacote) : nomeApp.trim();
+            if (sistema && !nome.toLowerCase(new Locale("pt", "BR")).contains("sistema")) {
+                nome = nome + " • Sistema";
+            }
 
             List<Item> itens = listar(context);
 
-            // Evita repetir a mesma notificacao duas vezes seguidas.
             for (Item existente : itens) {
                 if (existente.pacote.equals(pacote)
                         && existente.titulo.equals(t)
@@ -120,6 +149,7 @@ public class NotificationHelper {
             novo.titulo = t;
             novo.texto = d;
             novo.quando = System.currentTimeMillis();
+            novo.doSistema = sistema;
 
             itens.add(0, novo);
 
@@ -153,6 +183,7 @@ public class NotificationHelper {
                 it.titulo = o.optString("titulo", "");
                 it.texto = o.optString("texto", "");
                 it.quando = o.optLong("quando", 0);
+                it.doSistema = o.optBoolean("sistema", false);
                 itens.add(it);
             }
         } catch (Exception ignored) {
@@ -170,6 +201,7 @@ public class NotificationHelper {
                 o.put("titulo", it.titulo);
                 o.put("texto", it.texto);
                 o.put("quando", it.quando);
+                o.put("sistema", it.doSistema);
                 arr.put(o);
             }
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -187,14 +219,27 @@ public class NotificationHelper {
         }
     }
 
+    /** Apaga apenas as notificacoes do sistema. */
+    public static void limparSistema(Context context) {
+        try {
+            List<Item> itens = listar(context);
+            List<Item> filtrados = new ArrayList<>();
+            for (Item it : itens) {
+                if (!it.doSistema) {
+                    filtrados.add(it);
+                }
+            }
+            salvarLista(context, filtrados);
+        } catch (Exception ignored) {
+        }
+    }
+
     // ==================== RESUMOS ====================
 
-    /** Quantas notificacoes o Radar esta guardando agora. */
     public static int contar(Context context) {
         return listar(context).size();
     }
 
-    /** Quantas chegaram nas ultimas 24 horas. */
     public static int contarRecentes(Context context) {
         long limite = System.currentTimeMillis() - 86400000L;
         int total = 0;
@@ -206,7 +251,16 @@ public class NotificationHelper {
         return total;
     }
 
-    /** Quantos aplicativos diferentes apareceram. */
+    public static int contarSistema(Context context) {
+        int total = 0;
+        for (Item it : listar(context)) {
+            if (it.doSistema) {
+                total++;
+            }
+        }
+        return total;
+    }
+
     public static int contarApps(Context context) {
         List<String> apps = new ArrayList<>();
         for (Item it : listar(context)) {
@@ -231,9 +285,13 @@ public class NotificationHelper {
 
         int recentes = contarRecentes(context);
         int apps = contarApps(context);
+        int sistema = contarSistema(context);
 
         StringBuilder sb = new StringBuilder();
         sb.append(total).append(total == 1 ? " notificação guardada" : " notificações guardadas");
+        if (sistema > 0) {
+            sb.append(" • ").append(sistema).append(sistema == 1 ? " do sistema" : " do sistema");
+        }
         if (recentes > 0 && recentes != total) {
             sb.append(" • ").append(recentes).append(" nas últimas 24 horas");
         }
@@ -243,7 +301,6 @@ public class NotificationHelper {
         return sb.toString();
     }
 
-    /** Nome do aplicativo mais presente nas notificacoes. */
     public static String appMaisAtivo(Context context) {
         List<Item> itens = listar(context);
         if (itens.isEmpty()) {
@@ -273,10 +330,7 @@ public class NotificationHelper {
         return campeao;
     }
 
-    /**
-     * Lista em texto das notificacoes, pronta para o MiMo responder
-     * na conversa com dados de verdade.
-     */
+    /** Lista em texto das notificacoes, pronta para o MiMo responder. */
     public static String descreverParaIA(Context context, int maximo) {
         List<Item> itens = listar(context);
         if (itens.isEmpty()) {
@@ -307,7 +361,6 @@ public class NotificationHelper {
         return sb.toString();
     }
 
-    /** Guarda o ultimo resumo mostrado, para consulta rapida. */
     public static void guardarUltimoResumo(Context context, String resumo) {
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -327,54 +380,78 @@ public class NotificationHelper {
 
     // ==================== PRIVACIDADE E FILTROS ====================
 
-    /**
-     * Limpa o texto da notificacao, escondendo codigos sensiveis
-     * e deixando tudo legivel e curto.
-     */
     private static String limpar(String texto) {
         if (texto == null) {
             return "";
         }
         String t = texto.replaceAll("\\s+", " ").trim();
-
-        // Esconde sequencias de 4 a 8 digitos (codigos de verificacao, tokens).
         t = t.replaceAll("(?<!\\d)\\d{4,8}(?!\\d)", "••••");
-
-        // Esconde numeros longos (cartoes, contas, protocolos).
         t = t.replaceAll("(?<!\\d)\\d{9,}(?!\\d)", "••••");
-
         if (t.length() > 140) {
             t = t.substring(0, 140) + "…";
         }
         return t;
     }
 
-    /** Algumas notificacoes nao merecem entrar no Radar. */
-    public static boolean deveIgnorar(String pacote, String titulo) {
+    /** Esta notificacao vem do sistema Android ou do proprio fabricante? */
+    public static boolean ehDoSistema(String pacote) {
+        if (pacote == null) {
+            return false;
+        }
+        String p = pacote.toLowerCase(new Locale("pt", "BR"));
+        return p.startsWith("com.android.")
+                || p.startsWith("android.")
+                || p.startsWith("com.miui.")
+                || p.startsWith("com.xiaomi.")
+                || p.equals("android");
+    }
+
+    /**
+     * Filtro inteligente: decide o que merece entrar no Radar.
+     * Notificacoes importantes do sistema entram; ruido puro fica de fora.
+     */
+    public static boolean deveIgnorar(Context context, String pacote, String titulo, String texto) {
         if (pacote == null) {
             return true;
         }
         String p = pacote.toLowerCase(new Locale("pt", "BR"));
 
-        // A propria notificacao permanente do Super MiMo.
+        // A propria notificacao do Super MiMo nunca entra.
         if (p.contains("supermimo")) {
             return true;
         }
 
-        // Servicos do proprio sistema, que so poluem.
-        String[] ignorar = {
-                "android.system", "com.android.systemui", "com.android.providers",
-                "com.xiaomi.misettings", "com.miui.securitycenter", "com.android.vending"
-        };
-        for (String i : ignorar) {
-            if (p.equalsIgnoreCase(i)) {
+        String t = (titulo == null ? "" : titulo).toLowerCase(new Locale("pt", "BR"));
+        String d = (texto == null ? "" : texto).toLowerCase(new Locale("pt", "BR"));
+        String tudo = t + " " + d;
+
+        // Notificacoes do sistema: passam, exceto ruido puro.
+        if (ehDoSistema(p)) {
+
+            // Se o usuario desligou as notificacoes do sistema, respeitamos.
+            if (context != null && !incluirSistema(context)) {
                 return true;
             }
-        }
 
-        if (titulo != null && titulo.trim().isEmpty()) {
+            // Ruido puro do sistema, que nao ajuda em nada.
+            String[] ruido = {
+                    "reproduzindo", "tocando agora", "playing", "music",
+                    "navegacao ativa", "gps ativo", "localizacao ativa",
+                    "USB", "carregando via usb", "depuração usb",
+                    "teclado", "keyboard", "seletor de metodo",
+                    "vpn ativa", "modo aviao"
+            };
+            for (String r : ruido) {
+                if (tudo.contains(r.toLowerCase(new Locale("pt", "BR")))) {
+                    return true;
+                }
+            }
+
+            // Tudo mais do sistema entra: atualizacoes, seguranca, bateria,
+            // armazenamento, permissoes, rede e afins.
             return false;
         }
+
         return false;
     }
 
