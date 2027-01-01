@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.graphics.Rect;
 import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
@@ -30,16 +32,15 @@ import java.util.Locale;
 
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
- * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo
- * ou quando o usuario aciona o MiMo como assistente digital do celular.
  *
  * Novidades desta versao:
- *  - a data, a hora e o fuso horario sao enviados em mensagem de sistema
- *    separada, com prioridade maxima: o MiMo nunca mais erra o dia;
- *  - a agenda vai completa (ate 8 compromissos), e nao apenas um resumo;
- *  - o MiMo fica proibido de inventar menus, permissoes ou botoes que
- *    nao existem no app;
- *  - respostas chegam limpas, sem separadores "---".
+ *  - perguntas sobre data, hora e fuso sao respondidas pelo proprio app,
+ *    com o relogio do celular: nunca mais um horario errado;
+ *  - o clima e atualizado na hora, antes de cada pergunta, para nao
+ *    mostrar temperatura velha;
+ *  - emojis e separadores "---" sao removidos da resposta no codigo,
+ *    para o visual continuar limpo e elegante;
+ *  - a agenda vai completa e o MiMo fica proibido de inventar menus.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -248,7 +249,6 @@ public class ChatActivity extends AppCompatActivity {
                 .show();
     }
 
-    /** Explica e pede as permissoes de localizacao e agenda. */
     private void showPermissionsDialog() {
         boolean temLocal = LocationHelper.temPermissao(this);
         boolean temAgenda = AgendaHelper.temPermissao(this);
@@ -335,21 +335,55 @@ public class ChatActivity extends AppCompatActivity {
         store.saveChat(adapter.getMessages());
         scrollToBottom();
 
+        // Data, hora e fuso: o proprio app responde, com o relogio do celular.
+        TimeHelper.Tipo tipo = TimeHelper.identificar(text);
+        if (tipo != TimeHelper.Tipo.NENHUM) {
+            responderNaHora(TimeHelper.responder(tipo, extractName()));
+            return;
+        }
+
         waiting = true;
         txtTyping.setVisibility(View.VISIBLE);
         scrollToBottom();
 
+        // Clima fresquinho antes de perguntar, para nao usar valor velho.
+        atualizarClima(() -> enviarParaIA());
+    }
+
+    /** Resposta imediata, sem IA: usada para data, hora e fuso horario. */
+    private void responderNaHora(String resposta) {
+        if (resposta == null || resposta.isEmpty()) {
+            return;
+        }
+        waiting = true;
+        txtTyping.setVisibility(View.VISIBLE);
+        scrollToBottom();
+
+        edtMessage.postDelayed(() -> {
+            waiting = false;
+            txtTyping.setVisibility(View.GONE);
+            adapter.addMessage(new MemoryStore.ChatMessage("assistant", resposta));
+            store.saveChat(adapter.getMessages());
+            scrollToBottom();
+            speak(resposta);
+            focusInput(true);
+        }, 450);
+    }
+
+    /** Envia a conversa para o cerebro do MiMo. */
+    private void enviarParaIA() {
         api.sendMessage(store.getApiKey(), buildPersonalityPrompt(), buildRealContext(),
                 adapter.getMessages(), new MiMoApi.Listener() {
                     @Override
                     public void onSuccess(String answer) {
                         runOnUiThread(() -> {
+                            String limpo = limparResposta(answer);
                             waiting = false;
                             txtTyping.setVisibility(View.GONE);
-                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", answer));
+                            adapter.addMessage(new MemoryStore.ChatMessage("assistant", limpo));
                             store.saveChat(adapter.getMessages());
                             scrollToBottom();
-                            speak(answer);
+                            speak(limpo);
                             focusInput(true);
                         });
                     }
@@ -368,6 +402,102 @@ public class ChatActivity extends AppCompatActivity {
                 });
     }
 
+    /**
+     * Atualiza localizacao e clima antes de perguntar, sem travar a conversa.
+     * Se demorar mais de 2,5 segundos ou algo falhar, seguimos com o que ha.
+     */
+    private void atualizarClima(Runnable pronto) {
+        if (pronto == null) {
+            return;
+        }
+        if (!LocationHelper.temPermissao(this) || !isOnline()) {
+            pronto.run();
+            return;
+        }
+
+        final boolean[] jaSeguiu = { false };
+        final Runnable seguir = () -> {
+            if (!jaSeguiu[0]) {
+                jaSeguiu[0] = true;
+                pronto.run();
+            }
+        };
+
+        new Handler(Looper.getMainLooper()).postDelayed(seguir, 2500);
+
+        LocationHelper.buscarLocalizacao(this, new LocationHelper.LocationListener() {
+            @Override
+            public void onLocation(double latitude, double longitude, String cidade) {
+                store.setLastCoords(latitude, longitude);
+                if (cidade != null && !cidade.isEmpty()) {
+                    store.setPlace(cidade);
+                }
+                WeatherHelper.buscarClima(latitude, longitude, new WeatherHelper.WeatherListener() {
+                    @Override
+                    public void onWeather(String temperatura, String descricao) {
+                        store.setWeather(temperatura, descricao);
+                        seguir.run();
+                    }
+
+                    @Override
+                    public void onError(String erro) {
+                        seguir.run();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String erro) {
+                seguir.run();
+            }
+        });
+    }
+
+    /**
+     * Deixa a resposta limpa: tira emojis e separadores de markdown,
+     * mantendo o texto elegante e legivel.
+     */
+    private String limparResposta(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String texto = raw.replace("\r\n", "\n");
+
+        String[] linhas = texto.split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (String linha : linhas) {
+            String t = linha.trim();
+            if (t.equals("---") || t.equals("----") || t.equals("-----")
+                    || t.equals("***") || t.equals("___") || t.startsWith("```")) {
+                continue;
+            }
+            sb.append(linha).append("\n");
+        }
+
+        return removerEmojis(sb.toString()).trim();
+    }
+
+    private String removerEmojis(String texto) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < texto.length(); ) {
+            int cp = texto.codePointAt(i);
+            int n = Character.charCount(cp);
+            if (!ehEmoji(cp)) {
+                sb.appendCodePoint(cp);
+            }
+            i += n;
+        }
+        return sb.toString().replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n");
+    }
+
+    private boolean ehEmoji(int cp) {
+        return (cp >= 0x1F000 && cp <= 0x1FAFF)
+                || (cp >= 0x2600 && cp <= 0x27BF)
+                || (cp >= 0x1F1E6 && cp <= 0x1F1FF)
+                || (cp >= 0x2B00 && cp <= 0x2BFF)
+                || cp == 0xFE0F || cp == 0x200D || cp == 0x2049 || cp == 0x2122;
+    }
+
     // ==================== PERSONALIDADE ====================
 
     /** Personalidade, perfil e memorias. Sem dados do aparelho. */
@@ -377,17 +507,17 @@ public class ChatActivity extends AppCompatActivity {
           .append("criado para ser prestativo, elegante, direto e caloroso. ")
           .append("Responda sempre em portugues do Brasil, de forma clara e organizada. ")
           .append("Use **negrito** para destaques, titulos em linhas proprias e listas com hifen. ")
-          .append("NUNCA use emojis coloridos nas respostas: no lugar deles, escreva titulos limpos em negrito. ")
+          .append("NUNCA use emojis de nenhum tipo nas respostas. ")
           .append("Nao use linhas separadoras como ---. ")
           .append("Seja breve quando a pergunta for simples, e completo quando o usuario pedir detalhes. ");
 
-        // Regras de honestidade sobre o proprio app
         sb.append("\n\nREGRAS SOBRE O APP SUPER MIMO (obrigatorias):\n")
           .append("- Nunca invente menus, botoes, telas, permissoes ou configuracoes que nao existam.\n")
           .append("- Se voce nao tiver uma informacao, diga apenas que ainda nao tem esse dado e sugira, ")
           .append("com delicadeza, abrir o painel inicial do app.\n")
           .append("- Nunca mande o usuario procurar algo que nao existe no Super MiMo.\n")
-          .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n");
+          .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n")
+          .append("- Nunca calcule ou informe datas e horarios por conta propria: use apenas os dados fornecidos.\n");
 
         String profile = store.getProfile();
         if (!profile.isEmpty()) {
@@ -402,17 +532,12 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== DADOS REAIS DO CELULAR ====================
 
-    /**
-     * Mensagem de sistema separada, com os dados REAIS do aparelho agora:
-     * data, hora, fuso horario, cidade, clima e agenda completa.
-     * Enviada com prioridade maxima, para o MiMo nunca errar o dia.
-     */
     private String buildRealContext() {
         StringBuilder sb = new StringBuilder();
 
         String dataExtenso = "";
         String horaAgora = "";
-        String fuso = AgendaHelper.fusoHorarioAtual();
+        String fuso = TimeHelper.fusoCompleto();
 
         try {
             Locale ptBr = new Locale("pt", "BR");
@@ -428,7 +553,8 @@ public class ChatActivity extends AppCompatActivity {
 
         sb.append("DADOS REAIS E OBRIGATORIOS DO CELULAR DO USUARIO NESTE MOMENTO\n");
         sb.append("Estes dados vem do aparelho agora mesmo e sao a UNICA verdade sobre tempo, ")
-          .append("lugar e agenda. Ignore qualquer outra nocao de data que voce tenha internamente.\n\n");
+          .append("lugar e agenda. Ignore qualquer outra nocao de data que voce tenha internamente, ")
+          .append("e ignore datas que tenham aparecido em mensagens anteriores desta conversa.\n\n");
 
         if (!dataExtenso.isEmpty()) {
             sb.append("- HOJE E: ").append(dataExtenso).append("\n");
@@ -439,12 +565,10 @@ public class ChatActivity extends AppCompatActivity {
         if (fuso != null && !fuso.isEmpty()) {
             sb.append("- FUSO HORARIO DO APARELHO: ").append(fuso).append("\n");
         }
-        sb.append("\nREGRA ABSOLUTA SOBRE DATA: quando o usuario perguntar que dia e hoje, ")
-          .append("que horas sao, que dia da semana e, ou qualquer coisa parecida, responda ")
-          .append("EXATAMENTE com a data e a hora acima. Nunca invente outra data, ")
-          .append("nunca diga que nao sabe, e nunca use datas do seu treinamento.\n\n");
+        sb.append("\nREGRA ABSOLUTA: nunca calcule datas, dias da semana ou horarios por conta propria. ")
+          .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
+          .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
 
-        // Localizacao
         String place = store.getPlace();
         if (!place.isEmpty()) {
             sb.append("- LOCALIZACAO ATUAL DO USUARIO: ").append(place).append("\n");
@@ -452,7 +576,6 @@ public class ChatActivity extends AppCompatActivity {
             sb.append("- LOCALIZACAO: ainda nao autorizada pelo usuario\n");
         }
 
-        // Clima
         String weather = store.getWeather();
         String weatherDesc = store.getWeatherDesc();
         if (!weather.isEmpty()) {
@@ -460,14 +583,13 @@ public class ChatActivity extends AppCompatActivity {
             if (weatherDesc != null && !weatherDesc.isEmpty()) {
                 sb.append(", ").append(weatherDesc.toLowerCase(new Locale("pt", "BR")));
             }
-            sb.append("\n");
+            sb.append(" (dado verificado ha instantes)\n");
         } else {
             sb.append("- CLIMA: ainda nao consultado (basta abrir o painel inicial)\n");
         }
 
         sb.append("\n");
 
-        // Agenda completa
         if (AgendaHelper.temPermissao(this)) {
             AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
 
@@ -505,11 +627,10 @@ public class ChatActivity extends AppCompatActivity {
 
         sb.append("\nCOMO USAR ESTES DADOS:\n")
           .append("- Ao falar de agenda, cite os compromissos listados acima, com dia e horario.\n")
-          .append("- Compromissos marcados como 'dia todo' ocupam o dia inteiro: ")
-          .append("nunca diga que ja passaram.\n")
+          .append("- Compromissos marcados como 'dia todo' ocupam o dia inteiro: nunca diga que ja passaram.\n")
+          .append("- Compromissos marcados como 'acontecendo agora' estao em andamento neste momento.\n")
           .append("- Se o usuario perguntar o que tem na agenda de hoje, filtre os que sao de hoje.\n")
-          .append("- Se algum dado estiver como 'nao autorizado' ou 'nao consultado', ")
-          .append("diga isso com delicadeza e explique o caminho correto dentro do Super MiMo.\n");
+          .append("- Use exatamente a temperatura informada acima, nunca um valor diferente.\n");
 
         return sb.toString();
     }
