@@ -33,8 +33,13 @@ import java.util.Locale;
  * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo
  * ou quando o usuario aciona o MiMo como assistente digital do celular.
  *
- * Novidade: o MiMo recebe o CONTEXTO REAL do celular — data e hora, cidade,
- * clima e proximo compromisso — para responder com verdade sobre o mundo.
+ * Novidades desta versao:
+ *  - a data, a hora e o fuso horario sao enviados em mensagem de sistema
+ *    separada, com prioridade maxima: o MiMo nunca mais erra o dia;
+ *  - a agenda vai completa (ate 8 compromissos), e nao apenas um resumo;
+ *  - o MiMo fica proibido de inventar menus, permissoes ou botoes que
+ *    nao existem no app;
+ *  - respostas chegam limpas, sem separadores "---".
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -223,6 +228,7 @@ public class ChatActivity extends AppCompatActivity {
         String[] options = {
                 "Perfil e ajustes do MiMo",
                 "Definir como assistente do celular",
+                "Permissões do celular",
                 "Limpar conversa"
         };
         new AlertDialog.Builder(this)
@@ -232,8 +238,44 @@ public class ChatActivity extends AppCompatActivity {
                         startActivity(new Intent(this, SettingsActivity.class));
                     } else if (which == 1) {
                         AssistantHelper.requestAssistantRole(this);
+                    } else if (which == 2) {
+                        showPermissionsDialog();
                     } else {
                         confirmClearChat();
+                    }
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    /** Explica e pede as permissoes de localizacao e agenda. */
+    private void showPermissionsDialog() {
+        boolean temLocal = LocationHelper.temPermissao(this);
+        boolean temAgenda = AgendaHelper.temPermissao(this);
+
+        String mensagem = "Localização: " + (temLocal ? "autorizada" : "não autorizada")
+                + "\nAgenda: " + (temAgenda ? "autorizada" : "não autorizada")
+                + "\n\nAs duas permissões servem para o MiMo saber onde você está, "
+                + "como está o tempo aí e quais são os seus compromissos. "
+                + "Tudo fica guardado apenas no seu celular.";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Permissões do celular")
+                .setMessage(mensagem)
+                .setPositiveButton("Autorizar agora", (d, w) -> {
+                    ArrayList<String> faltando = new ArrayList<>();
+                    if (!temLocal) {
+                        faltando.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+                        faltando.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                    }
+                    if (!temAgenda) {
+                        faltando.add(android.Manifest.permission.READ_CALENDAR);
+                    }
+                    if (faltando.isEmpty()) {
+                        Toast.makeText(this, "Tudo autorizado por aqui.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        androidx.core.app.ActivityCompat.requestPermissions(this,
+                                faltando.toArray(new String[0]), 1301);
                     }
                 })
                 .setNegativeButton("Fechar", null)
@@ -270,7 +312,7 @@ public class ChatActivity extends AppCompatActivity {
         String name = extractName();
         String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " Eu sou o MiMo, seu assistente pessoal.\n\n"
                 + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
-                + "Eu sei onde você está, como está o tempo aí e o que vem pela frente na sua agenda. "
+                + "Eu sei que horas são aí, como está o tempo, onde você está e o que vem pela frente na sua agenda. "
                 + "Quanto mais conversamos, mais eu fico do seu jeito.";
         adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
         store.saveChat(adapter.getMessages());
@@ -297,7 +339,7 @@ public class ChatActivity extends AppCompatActivity {
         txtTyping.setVisibility(View.VISIBLE);
         scrollToBottom();
 
-        api.sendMessage(store.getApiKey(), buildSystemPrompt(),
+        api.sendMessage(store.getApiKey(), buildPersonalityPrompt(), buildRealContext(),
                 adapter.getMessages(), new MiMoApi.Listener() {
                     @Override
                     public void onSuccess(String answer) {
@@ -326,107 +368,148 @@ public class ChatActivity extends AppCompatActivity {
                 });
     }
 
-    /**
-     * Monta a personalidade do MiMo e entrega a ele o CONTEXTO REAL do celular:
-     * data e hora de agora, cidade, clima e proximo compromisso da agenda.
-     * Assim ele responde com verdade sobre o mundo, e nao com achismo.
-     */
-    private String buildSystemPrompt() {
+    // ==================== PERSONALIDADE ====================
+
+    /** Personalidade, perfil e memorias. Sem dados do aparelho. */
+    private String buildPersonalityPrompt() {
         StringBuilder sb = new StringBuilder();
         sb.append("Seu nome e MiMo. Voce e o assistente pessoal do app Super MiMo, ")
           .append("criado para ser prestativo, elegante, direto e caloroso. ")
           .append("Responda sempre em portugues do Brasil, de forma clara e organizada. ")
           .append("Use **negrito** para destaques, titulos em linhas proprias e listas com hifen. ")
           .append("NUNCA use emojis coloridos nas respostas: no lugar deles, escreva titulos limpos em negrito. ")
-          .append("Quando pedirem uma acao no celular que voce ainda nao executa, ")
-          .append("explique com simpatia que essa funcao chegara em breve numa atualizacao.");
+          .append("Nao use linhas separadoras como ---. ")
+          .append("Seja breve quando a pergunta for simples, e completo quando o usuario pedir detalhes. ");
+
+        // Regras de honestidade sobre o proprio app
+        sb.append("\n\nREGRAS SOBRE O APP SUPER MIMO (obrigatorias):\n")
+          .append("- Nunca invente menus, botoes, telas, permissoes ou configuracoes que nao existam.\n")
+          .append("- Se voce nao tiver uma informacao, diga apenas que ainda nao tem esse dado e sugira, ")
+          .append("com delicadeza, abrir o painel inicial do app.\n")
+          .append("- Nunca mande o usuario procurar algo que nao existe no Super MiMo.\n")
+          .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n");
 
         String profile = store.getProfile();
         if (!profile.isEmpty()) {
-            sb.append("\n\nSobre o usuario (siga sempre): ").append(profile);
+            sb.append("\nSobre o usuario (siga sempre): ").append(profile);
         }
         String memory = store.getMemory();
         if (!memory.isEmpty()) {
             sb.append("\n\nMemorias e preferencias do usuario: ").append(memory);
         }
-
-        sb.append("\n\n").append(buildRealContext());
-
         return sb.toString();
     }
 
-    /** Contexto real do aparelho, atualizado a cada pergunta. */
+    // ==================== DADOS REAIS DO CELULAR ====================
+
+    /**
+     * Mensagem de sistema separada, com os dados REAIS do aparelho agora:
+     * data, hora, fuso horario, cidade, clima e agenda completa.
+     * Enviada com prioridade maxima, para o MiMo nunca errar o dia.
+     */
     private String buildRealContext() {
         StringBuilder sb = new StringBuilder();
-        sb.append("INFORMACOES REAIS DO CELULAR DO USUARIO AGORA ")
-          .append("(use estes dados como verdade ao responder; ")
-          .append("nunca invente clima, cidade ou compromisso diferente destes):\n");
+
+        String dataExtenso = "";
+        String horaAgora = "";
+        String fuso = AgendaHelper.fusoHorarioAtual();
 
         try {
-            SimpleDateFormat fmt = new SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy, HH:mm",
-                    new Locale("pt", "BR"));
-            sb.append("- Data e hora agora: ").append(fmt.format(new Date())).append("\n");
+            Locale ptBr = new Locale("pt", "BR");
+            Date agora = new Date();
+
+            SimpleDateFormat diaFmt = new SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", ptBr);
+            dataExtenso = diaFmt.format(agora);
+
+            SimpleDateFormat horaFmt = new SimpleDateFormat("HH:mm", ptBr);
+            horaAgora = horaFmt.format(agora);
         } catch (Exception ignored) {
         }
 
+        sb.append("DADOS REAIS E OBRIGATORIOS DO CELULAR DO USUARIO NESTE MOMENTO\n");
+        sb.append("Estes dados vem do aparelho agora mesmo e sao a UNICA verdade sobre tempo, ")
+          .append("lugar e agenda. Ignore qualquer outra nocao de data que voce tenha internamente.\n\n");
+
+        if (!dataExtenso.isEmpty()) {
+            sb.append("- HOJE E: ").append(dataExtenso).append("\n");
+        }
+        if (!horaAgora.isEmpty()) {
+            sb.append("- HORA ATUAL: ").append(horaAgora).append("\n");
+        }
+        if (fuso != null && !fuso.isEmpty()) {
+            sb.append("- FUSO HORARIO DO APARELHO: ").append(fuso).append("\n");
+        }
+        sb.append("\nREGRA ABSOLUTA SOBRE DATA: quando o usuario perguntar que dia e hoje, ")
+          .append("que horas sao, que dia da semana e, ou qualquer coisa parecida, responda ")
+          .append("EXATAMENTE com a data e a hora acima. Nunca invente outra data, ")
+          .append("nunca diga que nao sabe, e nunca use datas do seu treinamento.\n\n");
+
+        // Localizacao
         String place = store.getPlace();
         if (!place.isEmpty()) {
-            sb.append("- O usuario esta em: ").append(place).append("\n");
+            sb.append("- LOCALIZACAO ATUAL DO USUARIO: ").append(place).append("\n");
         } else {
-            sb.append("- Localizacao do usuario: ainda nao autorizada\n");
+            sb.append("- LOCALIZACAO: ainda nao autorizada pelo usuario\n");
         }
 
+        // Clima
         String weather = store.getWeather();
         String weatherDesc = store.getWeatherDesc();
         if (!weather.isEmpty()) {
-            sb.append("- Clima agora nesse local: ").append(weather);
-            if (!weatherDesc.isEmpty()) {
+            sb.append("- CLIMA AGORA NESSE LOCAL: ").append(weather);
+            if (weatherDesc != null && !weatherDesc.isEmpty()) {
                 sb.append(", ").append(weatherDesc.toLowerCase(new Locale("pt", "BR")));
             }
             sb.append("\n");
         } else {
-            sb.append("- Clima: ainda nao consultado\n");
+            sb.append("- CLIMA: ainda nao consultado (basta abrir o painel inicial)\n");
         }
 
+        sb.append("\n");
+
+        // Agenda completa
         if (AgendaHelper.temPermissao(this)) {
             AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
+
             if (r.semPermissao) {
-                sb.append("- Agenda: sem permissao de leitura\n");
-            } else if (r.evento == null) {
-                sb.append("- Agenda: nenhum compromisso marcado nas proximas semanas\n");
+                sb.append("- AGENDA: sem permissao de leitura\n");
+            } else if (!r.erro.isEmpty()) {
+                sb.append("- AGENDA: nao foi possivel ler agora\n");
+            } else if (r.proximos == null || r.proximos.isEmpty()) {
+                sb.append("- AGENDA: nenhum compromisso marcado para as proximas semanas\n");
             } else {
-                String quando = AgendaHelper.formatarQuando(r.evento.inicio, r.evento.diaInteiro);
-                sb.append("- Proximo compromisso na agenda: ")
-                  .append(r.evento.titulo.isEmpty() ? "sem titulo" : r.evento.titulo);
-                if (!quando.isEmpty()) {
-                    sb.append(", ").append(quando);
-                }
-                if (r.evento.local != null && !r.evento.local.isEmpty()) {
-                    sb.append(", em ").append(r.evento.local);
-                }
-                sb.append("\n");
-                if (r.totalProximos > 1) {
-                    sb.append("- Total de compromissos nas proximas semanas: ")
-                      .append(r.totalProximos).append("\n");
+                sb.append("- AGENDA REAL DO USUARIO (proximos compromissos, em ordem):\n");
+                sb.append(AgendaHelper.descreverLista(r.proximos));
+                sb.append("- Total de compromissos encontrados nas proximas 4 semanas: ")
+                  .append(r.totalProximos).append("\n");
+                if (r.totalProximos > r.proximos.size()) {
+                    sb.append("- Obs.: estou listando apenas os ").append(r.proximos.size())
+                      .append(" primeiros de ").append(r.totalProximos).append(".\n");
                 }
             }
         } else {
-            sb.append("- Agenda: o usuario ainda nao autorizou a leitura do calendario\n");
+            sb.append("- AGENDA: o usuario ainda nao autorizou a leitura do calendario. ")
+              .append("Neste caso, explique com simpatia que basta abrir o painel inicial ")
+              .append("e tocar no cartao Agenda para autorizar.\n");
+
             String guardado = store.getNextEventTitle();
             if (!guardado.isEmpty()) {
-                sb.append("- Ultimo compromisso conhecido: ").append(guardado);
+                sb.append("- Ultimo compromisso que ficou guardado: ").append(guardado);
                 String quando = store.getNextEventWhen();
-                if (!quando.isEmpty()) {
+                if (quando != null && !quando.isEmpty()) {
                     sb.append(", ").append(quando);
                 }
                 sb.append("\n");
             }
         }
 
-        sb.append("\nQuando o usuario perguntar sobre tempo, local ou agenda, ")
-          .append("responda usando exatamente estas informacoes, de forma natural e simpatica. ")
-          .append("Se algum dado estiver como 'nao autorizado' ou 'nao consultado', ")
-          .append("diga isso com delicadeza e explique que basta autorizar no painel inicial.");
+        sb.append("\nCOMO USAR ESTES DADOS:\n")
+          .append("- Ao falar de agenda, cite os compromissos listados acima, com dia e horario.\n")
+          .append("- Compromissos marcados como 'dia todo' ocupam o dia inteiro: ")
+          .append("nunca diga que ja passaram.\n")
+          .append("- Se o usuario perguntar o que tem na agenda de hoje, filtre os que sao de hoje.\n")
+          .append("- Se algum dado estiver como 'nao autorizado' ou 'nao consultado', ")
+          .append("diga isso com delicadeza e explique o caminho correto dentro do Super MiMo.\n");
 
         return sb.toString();
     }
