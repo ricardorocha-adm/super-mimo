@@ -17,6 +17,7 @@ import java.util.List;
  * - memorias de longo prazo
  * - historico da conversa (com data e hora)
  * - preferencias de som e voz
+ * - ultima localizacao e ultimo clima conhecidos
  */
 public class MemoryStore {
 
@@ -31,9 +32,14 @@ public class MemoryStore {
     private static final String KEY_GOOGLE_MALE = "google_male_voice";
     private static final String KEY_GCLOUD_KEY = "gcloud_key";
     private static final String KEY_GCLOUD_VOICE = "gcloud_voice";
+    private static final String KEY_PLACE = "last_place";
+    private static final String KEY_WEATHER = "last_weather";
+    private static final String KEY_WEATHER_DESC = "last_weather_desc";
+    private static final String KEY_LAT = "last_lat";
+    private static final String KEY_LON = "last_lon";
 
     public static class ChatMessage {
-        public String role;   // "user" ou "assistant"
+        public String role;
         public String text;
         public long timestamp;
 
@@ -118,7 +124,7 @@ public class MemoryStore {
         return prefs.getBoolean(KEY_SOUND, true);
     }
 
-    // ---------- Tipo de voz: "gcloud" (Google Cloud, masculina), "mimo" ou "google" (local) ----------
+    // ---------- Tipo de voz ----------
     public void setVoiceMode(String mode) {
         prefs.edit().putString(KEY_VOICE, mode).apply();
     }
@@ -127,7 +133,7 @@ public class MemoryStore {
         return prefs.getString(KEY_VOICE, "gcloud");
     }
 
-    // ---------- Voz do MiMo: "Milo" ou "Dean" ----------
+    // ---------- Voz do MiMo ----------
     public void setVoiceId(String id) {
         prefs.edit().putString(KEY_VOICE_ID, id).apply();
     }
@@ -136,13 +142,57 @@ public class MemoryStore {
         return prefs.getString(KEY_VOICE_ID, "Milo");
     }
 
-    // ---------- Preferir voz masculina do Google local ----------
+    // ---------- Voz masculina do Google local ----------
     public void setGoogleMaleVoice(boolean male) {
         prefs.edit().putBoolean(KEY_GOOGLE_MALE, male).apply();
     }
 
     public boolean isGoogleMaleVoice() {
         return prefs.getBoolean(KEY_GOOGLE_MALE, true);
+    }
+
+    // ---------- Ultima localizacao conhecida ----------
+    public void setPlace(String place) {
+        prefs.edit().putString(KEY_PLACE, place == null ? "" : place.trim()).apply();
+    }
+
+    public String getPlace() {
+        return prefs.getString(KEY_PLACE, "");
+    }
+
+    public void setLastCoords(double lat, double lon) {
+        prefs.edit().putString(KEY_LAT, String.valueOf(lat)).apply();
+        prefs.edit().putString(KEY_LON, String.valueOf(lon)).apply();
+    }
+
+    public double getLastLat() {
+        try {
+            return Double.parseDouble(prefs.getString(KEY_LAT, "0"));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public double getLastLon() {
+        try {
+            return Double.parseDouble(prefs.getString(KEY_LON, "0"));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    // ---------- Ultimo clima conhecido ----------
+    public void setWeather(String temperatura, String descricao) {
+        prefs.edit().putString(KEY_WEATHER, temperatura == null ? "" : temperatura.trim()).apply();
+        prefs.edit().putString(KEY_WEATHER_DESC, descricao == null ? "" : descricao.trim()).apply();
+    }
+
+    public String getWeather() {
+        return prefs.getString(KEY_WEATHER, "");
+    }
+
+    public String getWeatherDesc() {
+        return prefs.getString(KEY_WEATHER_DESC, "");
     }
 
     // ---------- Historico da conversa ----------
