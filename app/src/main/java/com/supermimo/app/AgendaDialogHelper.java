@@ -5,15 +5,20 @@ import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +28,14 @@ import java.util.Locale;
  *
  * Mostra os compromissos dos proximos 7 dias, agrupados por dia.
  * Cada compromisso e tocavel: ao tocar, o MiMo prepara aquele compromisso
- * na conversa. Clicar fora nao fecha a caixa: apenas os botoos fecham.
+ * na conversa.
+ *
+ * Cuidados importantes:
+ *  - A lista tem altura maxima real, calculada em codigo. Assim o cabecalho
+ *    e os botoes ficam SEMPRE visiveis, mesmo com muitos compromissos.
+ *  - Clicar fora nao fecha a caixa, mas o botao "voltar" do celular fecha.
+ *    O usuario nunca fica preso.
+ *  - Compromissos que comecaram antes e seguem valendo entram em HOJE.
  */
 public class AgendaDialogHelper {
 
@@ -38,6 +50,9 @@ public class AgendaDialogHelper {
     }
 
     private static final Locale PT_BR = new Locale("pt", "BR");
+
+    /** Fracao da altura da tela que a lista pode ocupar. */
+    private static final float ALTURA_MAXIMA_LISTA = 0.44f;
 
     /**
      * Abre a caixa da agenda.
@@ -64,7 +79,8 @@ public class AgendaDialogHelper {
                     .inflate(R.layout.dialog_agenda, null, false);
 
             TextView subtitulo = raiz.findViewById(R.id.agendaDialogSub);
-            LinearLayout lista = raiz.findViewById(R.id.agendaDialogList);
+            final LinearLayout lista = raiz.findViewById(R.id.agendaDialogList);
+            final ScrollView scroll = raiz.findViewById(R.id.agendaDialogScroll);
             TextView vazio = raiz.findViewById(R.id.agendaDialogEmpty);
             TextView dica = raiz.findViewById(R.id.agendaDialogHint);
             TextView botaoFechar = raiz.findViewById(R.id.agendaDialogClose);
@@ -73,22 +89,24 @@ public class AgendaDialogHelper {
             Date hoje = new Date();
             SimpleDateFormat cabecalho = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
 
-            boolean temEventos = eventos != null && !eventos.isEmpty();
+            // Copia e ordena usando o dia em que o compromisso realmente vale.
+            List<AgendaHelper.Evento> organizados = organizar(eventos);
+            boolean temEventos = !organizados.isEmpty();
 
             if (!temEventos) {
                 subtitulo.setText(capitalizar(cabecalho.format(hoje)));
-                lista.setVisibility(View.GONE);
+                scroll.setVisibility(View.GONE);
                 vazio.setVisibility(View.VISIBLE);
                 dica.setVisibility(View.GONE);
             } else {
-                int total = eventos.size();
+                int total = organizados.size();
                 subtitulo.setText(capitalizar(cabecalho.format(hoje)) + " • "
                         + total + (total == 1 ? " compromisso" : " compromissos"));
-                lista.setVisibility(View.VISIBLE);
+                scroll.setVisibility(View.VISIBLE);
                 vazio.setVisibility(View.GONE);
                 dica.setVisibility(View.VISIBLE);
 
-                montarLista(activity, lista, eventos, dialog, aoEscolher);
+                montarLista(activity, lista, organizados, dialog, aoEscolher);
             }
 
             botaoFechar.setOnClickListener(v -> fechar(dialog));
@@ -102,22 +120,57 @@ public class AgendaDialogHelper {
 
             dialog.setContentView(raiz);
 
-            // Regra do app: a caixa so fecha nos botoes.
-            dialog.setCancelable(false);
+            // Tocar fora nao fecha. O botao "voltar" do celular fecha:
+            // assim o usuario nunca fica preso dentro da caixa.
+            dialog.setCancelable(true);
             dialog.setCanceledOnTouchOutside(false);
 
             Window janela = dialog.getWindow();
             if (janela != null) {
                 janela.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                janela.setGravity(Gravity.CENTER);
                 janela.setLayout(larguraDaTela(activity), ViewGroup.LayoutParams.WRAP_CONTENT);
                 janela.setDimAmount(0.72f);
             }
 
             dialog.show();
+
+            // Limita a altura da lista DEPOIS de medir o conteudo.
+            // Assim os botoes nunca saem da tela, mesmo com muitos eventos.
+            limitarAlturaDaLista(activity, raiz, lista, scroll);
+
             return dialog;
 
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** Impoe a altura maxima da lista, mantendo cabecalho e botoos sempre a vista. */
+    private static void limitarAlturaDaLista(final Activity activity,
+                                             View raiz,
+                                             final LinearLayout lista,
+                                             final ScrollView scroll) {
+        try {
+            final int alturaMaxima = (int) (activity.getResources()
+                    .getDisplayMetrics().heightPixels * ALTURA_MAXIMA_LISTA);
+
+            raiz.post(() -> {
+                try {
+                    int alturaConteudo = lista.getHeight();
+
+                    if (alturaConteudo <= 0) {
+                        return;
+                    }
+
+                    ViewGroup.LayoutParams params = scroll.getLayoutParams();
+                    params.height = Math.min(alturaConteudo, alturaMaxima);
+                    scroll.setLayoutParams(params);
+                    scroll.requestLayout();
+                } catch (Exception ignored) {
+                }
+            });
+        } catch (Exception ignored) {
         }
     }
 
@@ -135,17 +188,17 @@ public class AgendaDialogHelper {
         int margemItem = (int) (8 * d);
         int margemDia = (int) (16 * d);
 
-        String diaAtual = null;
+        Long diaAtual = null;
         boolean primeiro = true;
 
         for (final AgendaHelper.Evento evento : eventos) {
 
-            String diaDoEvento = chaveDoDia(evento);
+            long diaDoEvento = diaEfetivo(evento);
 
-            if (!diaDoEvento.equals(diaAtual)) {
+            if (diaAtual == null || diaAtual != diaDoEvento) {
                 diaAtual = diaDoEvento;
 
-                TextView etiqueta = criarEtiquetaDoDia(activity, evento, d);
+                TextView etiqueta = criarEtiquetaDoDia(activity, diaDoEvento, d);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -175,11 +228,9 @@ public class AgendaDialogHelper {
         }
     }
 
-    private static TextView criarEtiquetaDoDia(Activity activity,
-                                               AgendaHelper.Evento evento,
-                                               float d) {
+    private static TextView criarEtiquetaDoDia(Activity activity, long diaMillis, float d) {
         TextView etiqueta = new TextView(activity);
-        etiqueta.setText(rotuloDoDia(evento));
+        etiqueta.setText(rotuloDoDia(diaMillis));
         etiqueta.setTextColor(activity.getResources().getColor(R.color.ciano, activity.getTheme()));
         etiqueta.setTextSize(10f);
         etiqueta.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -201,17 +252,21 @@ public class AgendaDialogHelper {
         TextView agora = item.findViewById(R.id.eventNow);
         View seta = item.findViewById(R.id.eventChevron);
 
+        boolean emCurso = comecouAntesDeHoje(evento);
+        boolean emAndamento = acontecendoAgora(evento) && !evento.diaTodo;
+
         // ----- Horario -----
-        String textoHora;
-        if (evento.diaTodo) {
-            textoHora = "Dia todo";
+        if (emCurso && !evento.diaTodo) {
+            hora.setText("Em curso");
+            hora.setTextSize(10f);
+        } else if (evento.diaTodo) {
+            hora.setText("Dia todo");
             hora.setTextSize(11f);
         } else {
             SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", PT_BR);
-            textoHora = fmt.format(new Date(evento.inicioMillis));
+            hora.setText(fmt.format(new Date(evento.inicioMillis)));
             hora.setTextSize(13f);
         }
-        hora.setText(textoHora);
 
         // ----- Titulo -----
         String t = evento.titulo == null || evento.titulo.trim().isEmpty()
@@ -227,9 +282,8 @@ public class AgendaDialogHelper {
             local.setVisibility(View.GONE);
         }
 
-        // ----- Acontecendo agora -----
-        boolean acontecendo = acontecendoAgora(evento);
-        if (acontecendo) {
+        // ----- Selo "Agora": apenas para compromissos com horario em andamento -----
+        if (emAndamento) {
             agora.setVisibility(View.VISIBLE);
             item.setBackgroundResource(R.drawable.bg_dialog_event_now);
         } else {
@@ -237,12 +291,68 @@ public class AgendaDialogHelper {
             item.setBackgroundResource(R.drawable.bg_dialog_event);
         }
 
-        seta.setAlpha(acontecendo ? 1.0f : 0.85f);
+        seta.setAlpha(emAndamento ? 1.0f : 0.85f);
 
         return item;
     }
 
-    // ==================== APOIO ====================
+    // ==================== DIA EFETIVO E ORDENACAO ====================
+
+    /**
+     * Dia em que o compromisso realmente vale.
+     * Quem comecou antes e segue valendo conta como HOJE.
+     */
+    private static long diaEfetivo(AgendaHelper.Evento evento) {
+        try {
+            long inicioDoEvento = inicioDoDia(evento.inicioMillis);
+            long hoje = inicioDeHoje();
+            return Math.max(inicioDoEvento, hoje);
+        } catch (Exception e) {
+            return inicioDeHoje();
+        }
+    }
+
+    private static List<AgendaHelper.Evento> organizar(List<AgendaHelper.Evento> eventos) {
+        List<AgendaHelper.Evento> copia = new ArrayList<>();
+
+        if (eventos == null) {
+            return copia;
+        }
+
+        for (AgendaHelper.Evento e : eventos) {
+            if (e != null && e.inicioMillis > 0) {
+                copia.add(e);
+            }
+        }
+
+        Collections.sort(copia, new Comparator<AgendaHelper.Evento>() {
+            @Override
+            public int compare(AgendaHelper.Evento a, AgendaHelper.Evento b) {
+                long diaA = diaEfetivo(a);
+                long diaB = diaEfetivo(b);
+
+                if (diaA != diaB) {
+                    return Long.compare(diaA, diaB);
+                }
+
+                if (a.diaTodo != b.diaTodo) {
+                    return a.diaTodo ? -1 : 1;
+                }
+
+                return Long.compare(a.inicioMillis, b.inicioMillis);
+            }
+        });
+
+        return copia;
+    }
+
+    private static boolean comecouAntesDeHoje(AgendaHelper.Evento evento) {
+        try {
+            return inicioDoDia(evento.inicioMillis) < inicioDeHoje();
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     private static boolean acontecendoAgora(AgendaHelper.Evento evento) {
         try {
@@ -254,38 +364,26 @@ public class AgendaDialogHelper {
         }
     }
 
-    /** Chave que identifica o dia de um compromisso. */
-    private static String chaveDoDia(AgendaHelper.Evento evento) {
-        SimpleDateFormat fmt = new SimpleDateFormat("yyyyMMdd", PT_BR);
-        return fmt.format(new Date(evento.inicioMillis));
+    // ==================== DATAS ====================
+
+    private static long inicioDoDia(long millis) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        zerarHora(c);
+        return c.getTimeInMillis();
     }
 
-    /** Rotulo humano do dia: HOJE, AMANHA ou SEGUNDA-FEIRA, 4. */
-    private static String rotuloDoDia(AgendaHelper.Evento evento) {
-        try {
-            Calendar eventoDia = Calendar.getInstance();
-            eventoDia.setTimeInMillis(evento.inicioMillis);
-            zerarHora(eventoDia);
+    private static long inicioDeHoje() {
+        Calendar c = Calendar.getInstance();
+        zerarHora(c);
+        return c.getTimeInMillis();
+    }
 
-            Calendar hoje = Calendar.getInstance();
-            zerarHora(hoje);
-
-            long diferenca = (eventoDia.getTimeInMillis() - hoje.getTimeInMillis())
-                    / (24L * 60L * 60L * 1000L);
-
-            if (diferenca == 0) {
-                return "HOJE";
-            }
-            if (diferenca == 1) {
-                return "AMANHÃ";
-            }
-
-            SimpleDateFormat fmt = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
-            return fmt.format(new Date(evento.inicioMillis)).toUpperCase(PT_BR);
-
-        } catch (Exception e) {
-            return "EM BREVE";
-        }
+    private static long inicioDeAmanha() {
+        Calendar c = Calendar.getInstance();
+        zerarHora(c);
+        c.add(Calendar.DAY_OF_YEAR, 1);
+        return c.getTimeInMillis();
     }
 
     private static void zerarHora(Calendar c) {
@@ -293,6 +391,27 @@ public class AgendaDialogHelper {
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
+    }
+
+    /** Rotulo humano do dia: HOJE, AMANHA ou SEXTA-FEIRA, 3 DE JANEIRO. */
+    private static String rotuloDoDia(long diaMillis) {
+        try {
+            long hoje = inicioDeHoje();
+            long amanha = inicioDeAmanha();
+
+            if (diaMillis == hoje) {
+                return "HOJE";
+            }
+            if (diaMillis == amanha) {
+                return "AMANHÃ";
+            }
+
+            SimpleDateFormat fmt = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
+            return fmt.format(new Date(diaMillis)).toUpperCase(PT_BR);
+
+        } catch (Exception e) {
+            return "EM BREVE";
+        }
     }
 
     /** Descricao completa do compromisso, usada na pergunta enviada ao MiMo. */
@@ -304,16 +423,22 @@ public class AgendaDialogHelper {
                 : evento.titulo.trim();
         sb.append(titulo);
 
-        String dia = rotuloDoDia(evento).toLowerCase(PT_BR);
-        if ("hoje".equals(dia) || "amanhã".equals(dia)) {
-            sb.append(", ").append(dia);
+        long dia = diaEfetivo(evento);
+        String rotulo = rotuloDoDia(dia);
+
+        if ("HOJE".equals(rotulo)) {
+            sb.append(", hoje");
+        } else if ("AMANHÃ".equals(rotulo)) {
+            sb.append(", amanhã");
         } else {
             SimpleDateFormat fmt = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
-            sb.append(", em ").append(fmt.format(new Date(evento.inicioMillis)));
+            sb.append(", em ").append(fmt.format(new Date(dia)));
         }
 
         if (evento.diaTodo) {
             sb.append(", dia todo");
+        } else if (comecouAntesDeHoje(evento)) {
+            sb.append(", em andamento desde então");
         } else {
             SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", PT_BR);
             sb.append(", às ").append(fmt.format(new Date(evento.inicioMillis)));
