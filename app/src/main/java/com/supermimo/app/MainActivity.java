@@ -3,15 +3,18 @@ package com.supermimo.app;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.AnimationSet;
 import android.view.animation.TranslateAnimation;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -28,26 +31,27 @@ import java.util.Locale;
  * Tela de leitura rapida e comandos de um toque: aqui nao ha chat.
  * A conversa fica no botao central do robo (ChatActivity).
  *
- * Cartao "Agora": hora, data completa, fuso horario, temperatura e
- * localizacao — todos reais e atualizados sozinhos.
- * O fuso usa o calculo real do aparelho, ja com horario de verao,
- * para nao mostrar uma hora de diferenca como acontecia antes.
+ * Tudo o que aparece neste painel e real:
+ *  - cartao "Agora": hora, data, fuso, temperatura e localizacao;
+ *  - cartao "Radar MiMo": notificacoes de verdade do celular;
+ *  - cartao "Agenda": compromissos do calendario do aparelho.
+ * O antigo cartao "Rotina & Bem-estar" foi removido por usar dados simulados.
  */
 public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_PROMPT = "prompt_inicial";
     private static final int REQUEST_LOCAL = 1201;
     private static final int REQUEST_AGENDA = 1202;
+    private static final int REQUEST_RADAR = 1203;
 
     private MemoryStore store;
 
-    // ----- Ainda simulado (proxima etapa: notificacoes) -----
-    private static final String SIM_PULSO = "3 notificações importantes resumidas • Tudo em dia por aqui";
     private static final int SIM_PROGRESSO = 45;
 
     private View statusDot, agendaTrack, agendaFill;
     private TextView txtStatusPill, txtGreeting;
     private TextView txtHour, txtDateFull, txtPlace, txtWeather, txtWeatherDesc;
+    private TextView txtPulsoResumo, txtRadarBadge, txtBtnRadar;
     private TextView txtAgendaResumo, txtEventoTitulo, btnVerDetalhes;
 
     // ----- Relogio vivo -----
@@ -81,11 +85,12 @@ public class MainActivity extends AppCompatActivity {
         txtPlace = findViewById(R.id.txtPlace);
         txtWeather = findViewById(R.id.txtWeather);
         txtWeatherDesc = findViewById(R.id.txtWeatherDesc);
+        txtPulsoResumo = findViewById(R.id.txtPulsoResumo);
+        txtRadarBadge = findViewById(R.id.txtRadarBadge);
+        txtBtnRadar = findViewById(R.id.txtBtnRadar);
         txtAgendaResumo = findViewById(R.id.txtAgendaResumo);
         txtEventoTitulo = findViewById(R.id.txtEventoTitulo);
         btnVerDetalhes = findViewById(R.id.btnVerDetalhes);
-
-        TextView txtPulso = findViewById(R.id.txtPulsoResumo);
 
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
@@ -94,11 +99,10 @@ public class MainActivity extends AppCompatActivity {
         showSavedPlaceAndWeather();
         startLocationAndWeather();
 
+        atualizarRadar();
+
         showSavedAgenda();
         startAgenda();
-
-        // ---------- Ainda simulado ----------
-        txtPulso.setText(SIM_PULSO);
 
         // ---------- Menu inferior ----------
         View navBar = findViewById(R.id.navBar);
@@ -124,12 +128,11 @@ public class MainActivity extends AppCompatActivity {
         txtPlace.setOnClickListener(v -> refreshPlaceAndWeather(true));
         txtWeather.setOnClickListener(v -> refreshPlaceAndWeather(true));
 
-        findViewById(R.id.cardPulso).setOnClickListener(v -> openChat(
-                "O que aconteceu no meu celular hoje? Me dê o resumo."));
+        // ---------- Radar MiMo ----------
+        findViewById(R.id.cardPulso).setOnClickListener(v -> aoTocarNoRadar());
+        findViewById(R.id.btnVerResumo).setOnClickListener(v -> aoTocarNoRadar());
 
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> openChat(
-                "Me mostre o resumo das notificações importantes de hoje."));
-
+        // ---------- Agenda ----------
         findViewById(R.id.cardAgenda).setOnClickListener(v -> {
             if (AgendaHelper.temPermissao(this)) {
                 refreshAgenda(true);
@@ -172,6 +175,7 @@ public class MainActivity extends AppCompatActivity {
         updateConnectionStatus();
         txtGreeting.setText(buildGreeting());
         iniciarRelogio();
+        atualizarRadar();
         if (LocationHelper.temPermissao(this)) {
             refreshPlaceAndWeather(false);
         }
@@ -201,11 +205,6 @@ public class MainActivity extends AppCompatActivity {
         relogio.removeCallbacks(tique);
     }
 
-    /**
-     * Atualiza hora, data completa e fuso horario.
-     * Usa o fuso real do aparelho, ja com horario de verao, para bater
-     * exatamente com o que o celular mostra nas configuracoes.
-     */
     private void atualizarRelogio() {
         try {
             Locale ptBr = new Locale("pt", "BR");
@@ -236,6 +235,89 @@ public class MainActivity extends AppCompatActivity {
             return "";
         }
         return texto.substring(0, 1).toUpperCase(new Locale("pt", "BR")) + texto.substring(1);
+    }
+
+    // ==================== RADAR MIMO ====================
+
+    /** Atualiza o cartao do Radar com os dados reais de notificacoes. */
+    private void atualizarRadar() {
+        try {
+            boolean ligado = NotificationHelper.temPermissao(this);
+
+            if (txtRadarBadge != null) {
+                txtRadarBadge.setText(ligado ? "Ligado" : "Desligado");
+                txtRadarBadge.setTextColor(getResources().getColor(
+                        ligado ? R.color.ciano : R.color.texto_suave, getTheme()));
+            }
+
+            if (txtPulsoResumo != null) {
+                txtPulsoResumo.setText(NotificationHelper.resumoParaPainel(this));
+            }
+
+            if (txtBtnRadar != null) {
+                txtBtnRadar.setText(ligado ? "Ver resumo" : "Ativar Radar");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** O que acontece ao tocar no cartao Radar MiMo. */
+    private void aoTocarNoRadar() {
+        if (!NotificationHelper.temPermissao(this)) {
+            explicarPermissaoDoRadar();
+            return;
+        }
+
+        int total = NotificationHelper.contar(this);
+        if (total == 0) {
+            Toast.makeText(this,
+                    "Radar ligado. Assim que chegar uma notificação, ela aparece aqui.",
+                    Toast.LENGTH_LONG).show();
+            atualizarRadar();
+            return;
+        }
+
+        openChat("Faça um resumo das minhas notificações do celular e diga o que é importante.");
+    }
+
+    /** Explica com carinho e leva o usuario ate a tela certa do Android. */
+    private void explicarPermissaoDoRadar() {
+        new AlertDialog.Builder(this)
+                .setTitle("Ligar o Radar MiMo")
+                .setMessage("O Radar MiMo lê as notificações que chegam no seu celular "
+                        + "para resumir o que importa e avisar você do que é importante.\n\n"
+                        + "Tudo fica guardado apenas aqui no aparelho. Nada é enviado "
+                        + "para lugar nenhum sem você pedir, e códigos de verificação "
+                        + "aparecem sempre escondidos.\n\n"
+                        + "Na próxima tela, procure por Super MiMo e ligue o interruptor.")
+                .setPositiveButton("Abrir configurações", (d, w) -> abrirConfiguracaoDoRadar())
+                .setNegativeButton("Agora não", null)
+                .show();
+    }
+
+    private void abrirConfiguracaoDoRadar() {
+        try {
+            startActivityForResult(NotificationHelper.abrirTelaDePermissao(), REQUEST_RADAR);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+                Toast.makeText(this,
+                        "Abra Acesso a notificações e ative o Super MiMo por lá.",
+                        Toast.LENGTH_LONG).show();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_RADAR) {
+            atualizarRadar();
+            if (NotificationHelper.temPermissao(this)) {
+                Toast.makeText(this, "Radar MiMo ligado.", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     // ==================== STATUS DE CONEXAO ====================
