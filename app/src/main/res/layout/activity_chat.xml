@@ -89,10 +89,20 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Botao de som: liga e desliga a voz do MiMo -->
+        <ImageView
+            android:id="@+id/btnSoundToggle"
+            android:layout_width="23dp"
+            android:layout_height="23dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Ligar ou desligar a voz"
+            android:src="@drawable/ic_volume_on" />
+
         <ImageView
             android:id="@+id/btnChatSearch"
             android:layout_width="23dp"
             android:layout_height="23dp"
+            android:layout_marginStart="16dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Buscar na conversa"
             android:src="@drawable/ic_search" />
