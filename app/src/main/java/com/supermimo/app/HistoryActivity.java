@@ -18,9 +18,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Linha do tempo completa das conversas do Super MiMo.
- * Mensagens organizadas por dia (Hoje, Ontem, datas...),
- * com contagem, horario e mensagem completa ao tocar.
+ * Linha do tempo das conversas do Super MiMo.
+ * Mensagens organizadas por dia (Hoje, Ontem, datas), com contagem e horario.
+ * Identidade visual: Blue Dark, icones monocromaticos, sem emojis coloridos.
  */
 public class HistoryActivity extends AppCompatActivity {
 
@@ -46,6 +46,11 @@ public class HistoryActivity extends AppCompatActivity {
         adapter = new TimelineAdapter(index -> showMessage(index));
         listTimeline.setLayoutManager(new LinearLayoutManager(this));
         listTimeline.setAdapter(adapter);
+
+        View btnBack = findViewById(R.id.btnHistoryBack);
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
 
         buildTimeline();
     }
@@ -87,13 +92,14 @@ public class HistoryActivity extends AppCompatActivity {
         adapter.setItems(items);
 
         if (allMessages.isEmpty()) {
-            txtSummary.setText("");
-            txtEmpty.setText("🕘 Nenhuma conversa ainda!\nVolte ao início e vamos começar a nossa história. 💙");
+            txtSummary.setVisibility(View.GONE);
+            txtEmpty.setText("Nenhuma conversa ainda. Volte ao início e vamos começar a nossa história.");
             txtEmpty.setVisibility(View.VISIBLE);
             listTimeline.setVisibility(View.GONE);
         } else {
             int days = groups.size();
-            txtSummary.setText("💬 " + allMessages.size() + " mensagens • 📅 " + days
+            txtSummary.setVisibility(View.VISIBLE);
+            txtSummary.setText(allMessages.size() + " mensagens • " + days
                     + (days == 1 ? " dia" : " dias") + " de conversa");
             txtEmpty.setVisibility(View.GONE);
             listTimeline.setVisibility(View.VISIBLE);
@@ -145,11 +151,11 @@ public class HistoryActivity extends AppCompatActivity {
         MemoryStore.ChatMessage m = allMessages.get(chatIndex);
         boolean isUser = "user".equals(m.role);
 
-        String title = isUser ? "Você 💙" : "Mimo 🤖";
+        String title = isUser ? "Você" : "MiMo";
         String when = "";
         if (m.timestamp > 0) {
             SimpleDateFormat fmt = new SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", new Locale("pt", "BR"));
-            when = "\n\n🕘 " + fmt.format(new Date(m.timestamp));
+            when = "\n\n" + fmt.format(new Date(m.timestamp));
         }
 
         new AlertDialog.Builder(this)
