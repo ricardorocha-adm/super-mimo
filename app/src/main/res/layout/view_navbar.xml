@@ -4,14 +4,15 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_navbar"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="6dp"
-    android:paddingTop="10dp"
+    android:paddingTop="16dp"
     android:paddingEnd="6dp"
     android:paddingBottom="12dp">
 
-    <!-- 1. Inicio -->
     <LinearLayout
         android:id="@+id/navHome"
         android:layout_width="0dp"
@@ -34,7 +35,6 @@
             android:text="Início" />
     </LinearLayout>
 
-    <!-- 2. Espacos -->
     <LinearLayout
         android:id="@+id/navSpaces"
         android:layout_width="0dp"
@@ -57,37 +57,40 @@
             android:text="Espaços" />
     </LinearLayout>
 
-    <!-- 3. BOTAO CENTRAL — mascote MiMo -->
+    <!-- Botao central: mascote MiMo com aro ciano, sem corte -->
     <LinearLayout
         android:id="@+id/navMimo"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center"
         android:orientation="vertical">
 
         <FrameLayout
-            android:layout_width="62dp"
-            android:layout_height="62dp"
-            android:layout_marginTop="-22dp">
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_marginTop="-16dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <View
-                android:layout_width="62dp"
-                android:layout_height="62dp"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
                 android:background="@drawable/bg_mascot_ring" />
 
             <ImageView
                 android:id="@+id/navMimoIcon"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:layout_gravity="center"
                 android:contentDescription="Conversar com o MiMo"
                 android:src="@drawable/ic_mascot" />
         </FrameLayout>
     </LinearLayout>
 
-    <!-- 4. Agentes -->
     <LinearLayout
         android:id="@+id/navAgents"
         android:layout_width="0dp"
@@ -110,7 +113,6 @@
             android:text="Agentes" />
     </LinearLayout>
 
-    <!-- 5. Historico -->
     <LinearLayout
         android:id="@+id/navHistory"
         android:layout_width="0dp"
