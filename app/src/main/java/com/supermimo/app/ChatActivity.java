@@ -33,16 +33,12 @@ import java.util.Locale;
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
  *
- * Novidades desta versao:
- *  - perguntas sobre data, hora e fuso sao respondidas pelo proprio app,
- *    com o relogio do celular: nunca mais um horario errado;
- *  - o fuso enviado ao cerebro e o REAL do aparelho, ja com horario de verao,
- *    batendo exatamente com as configuracoes do Xiaomi;
- *  - o clima e atualizado na hora, antes de cada pergunta, para nao
- *    mostrar temperatura velha;
- *  - emojis e separadores "---" sao removidos da resposta no codigo,
- *    para o visual continuar limpo e elegante;
- *  - a agenda vai completa e o MiMo fica proibido de inventar menus.
+ * Tudo o que o MiMo responde vem de dados reais do aparelho:
+ *  - data, hora e fuso respondidos pelo proprio app, sem erro possivel;
+ *  - localizacao e clima atualizados antes de cada pergunta;
+ *  - agenda completa do calendario do celular;
+ *  - Radar MiMo: notificacoes reais, quando o usuario autoriza.
+ * As respostas chegam limpas, sem emojis e sem separadores.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -232,6 +228,7 @@ public class ChatActivity extends AppCompatActivity {
                 "Perfil e ajustes do MiMo",
                 "Definir como assistente do celular",
                 "Permissões do celular",
+                "Radar MiMo",
                 "Limpar conversa"
         };
         new AlertDialog.Builder(this)
@@ -243,6 +240,8 @@ public class ChatActivity extends AppCompatActivity {
                         AssistantHelper.requestAssistantRole(this);
                     } else if (which == 2) {
                         showPermissionsDialog();
+                    } else if (which == 3) {
+                        showRadarDialog();
                     } else {
                         confirmClearChat();
                     }
@@ -254,12 +253,14 @@ public class ChatActivity extends AppCompatActivity {
     private void showPermissionsDialog() {
         boolean temLocal = LocationHelper.temPermissao(this);
         boolean temAgenda = AgendaHelper.temPermissao(this);
+        boolean temRadar = NotificationHelper.temPermissao(this);
 
         String mensagem = "Localização: " + (temLocal ? "autorizada" : "não autorizada")
                 + "\nAgenda: " + (temAgenda ? "autorizada" : "não autorizada")
-                + "\n\nAs duas permissões servem para o MiMo saber onde você está, "
-                + "como está o tempo aí e quais são os seus compromissos. "
-                + "Tudo fica guardado apenas no seu celular.";
+                + "\nRadar MiMo: " + (temRadar ? "ligado" : "desligado")
+                + "\n\nEssas permissões servem para o MiMo saber onde você está, "
+                + "como está o tempo aí, quais são os seus compromissos e o que "
+                + "chegou de importante no celular. Tudo fica guardado apenas no seu aparelho.";
 
         new AlertDialog.Builder(this)
                 .setTitle("Permissões do celular")
@@ -274,11 +275,61 @@ public class ChatActivity extends AppCompatActivity {
                         faltando.add(android.Manifest.permission.READ_CALENDAR);
                     }
                     if (faltando.isEmpty()) {
-                        Toast.makeText(this, "Tudo autorizado por aqui.", Toast.LENGTH_SHORT).show();
+                        if (!temRadar) {
+                            showRadarDialog();
+                        } else {
+                            Toast.makeText(this, "Tudo autorizado por aqui.", Toast.LENGTH_SHORT).show();
+                        }
                     } else {
                         androidx.core.app.ActivityCompat.requestPermissions(this,
                                 faltando.toArray(new String[0]), 1301);
                     }
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    /** Explica e abre a tela do Android para ligar o Radar MiMo. */
+    private void showRadarDialog() {
+        boolean ligado = NotificationHelper.temPermissao(this);
+        int total = NotificationHelper.contar(this);
+
+        if (!ligado) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Radar MiMo desligado")
+                    .setMessage("O Radar MiMo lê as notificações do seu celular para "
+                            + "resumir o que importa.\n\n"
+                            + "Tudo fica guardado apenas no aparelho, nada é enviado sem "
+                            + "você pedir, e códigos de verificação aparecem escondidos.\n\n"
+                            + "Na próxima tela, procure por Super MiMo e ligue o interruptor.")
+                    .setPositiveButton("Abrir configurações", (d, w) -> {
+                        try {
+                            startActivity(NotificationHelper.abrirTelaDePermissao());
+                        } catch (Exception e) {
+                            Toast.makeText(this,
+                                    "Abra Acesso a notificações e ative o Super MiMo por lá.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setNegativeButton("Agora não", null)
+                    .show();
+            return;
+        }
+
+        String mensagem = "O Radar MiMo está ligado e guardando "
+                + total + (total == 1 ? " notificação" : " notificações") + " do seu celular.\n\n"
+                + "As notificações ficam apenas no aparelho. Você pode apagar tudo quando quiser.";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Radar MiMo ligado")
+                .setMessage(mensagem)
+                .setPositiveButton("Ver resumo", (d, w) -> {
+                    edtMessage.setText("Faça um resumo das minhas notificações do celular.");
+                    sendMessage();
+                })
+                .setNeutralButton("Apagar tudo", (d, w) -> {
+                    NotificationHelper.limparTudo(this);
+                    Toast.makeText(this, "Radar limpo.", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Fechar", null)
                 .show();
@@ -315,6 +366,7 @@ public class ChatActivity extends AppCompatActivity {
         String welcome = "Olá" + (name.isEmpty() ? "!" : ", " + name + "!") + " Eu sou o MiMo, seu assistente pessoal.\n\n"
                 + "Pode perguntar qualquer coisa, mandar uma tarefa ou só bater um papo. "
                 + "Eu sei que horas são aí, como está o tempo, onde você está e o que vem pela frente na sua agenda. "
+                + "Se o Radar MiMo estiver ligado, eu também resumo suas notificações. "
                 + "Quanto mais conversamos, mais eu fico do seu jeito.";
         adapter.addMessage(new MemoryStore.ChatMessage("assistant", welcome));
         store.saveChat(adapter.getMessages());
@@ -521,6 +573,12 @@ public class ChatActivity extends AppCompatActivity {
           .append("- Nunca diga que um compromisso 'ja passou' se ele consta na lista de proximos compromissos.\n")
           .append("- Nunca calcule ou informe datas e horarios por conta propria: use apenas os dados fornecidos.\n");
 
+        sb.append("\nREGRAS SOBRE NOTIFICACOES (Radar MiMo):\n")
+          .append("- Ao resumir notificacoes, agrupe por aplicativo e destaque o que parece importante ou urgente.\n")
+          .append("- Codigos sensiveis ja chegam escondidos como ••••: nunca tente adivinha-los.\n")
+          .append("- Se houver muitas notificacoes, faca um resumo curto e ofereca detalhar um aplicativo especifico.\n")
+          .append("- Comente com naturalidade quando nao houver nada de relevante.\n");
+
         String profile = store.getProfile();
         if (!profile.isEmpty()) {
             sb.append("\nSobre o usuario (siga sempre): ").append(profile);
@@ -555,8 +613,8 @@ public class ChatActivity extends AppCompatActivity {
 
         sb.append("DADOS REAIS E OBRIGATORIOS DO CELULAR DO USUARIO NESTE MOMENTO\n");
         sb.append("Estes dados vem do aparelho agora mesmo e sao a UNICA verdade sobre tempo, ")
-          .append("lugar e agenda. Ignore qualquer outra nocao de data que voce tenha internamente, ")
-          .append("e ignore datas que tenham aparecido em mensagens anteriores desta conversa.\n\n");
+          .append("lugar, agenda e notificacoes. Ignore qualquer outra nocao de data que voce tenha ")
+          .append("internamente, e ignore datas que tenham aparecido em mensagens anteriores.\n\n");
 
         if (!dataExtenso.isEmpty()) {
             sb.append("- HOJE E: ").append(dataExtenso).append("\n");
@@ -580,9 +638,6 @@ public class ChatActivity extends AppCompatActivity {
           .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
           .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
 
-        sb.append("Se o usuario perguntar o fuso horario, copie exatamente o valor informado ")
-          .append("acima. Nunca calcule deslocamentos por conta propria.\n\n");
-
         String place = store.getPlace();
         if (!place.isEmpty()) {
             sb.append("- LOCALIZACAO ATUAL DO USUARIO: ").append(place).append("\n");
@@ -604,6 +659,7 @@ public class ChatActivity extends AppCompatActivity {
 
         sb.append("\n");
 
+        // ---------- Agenda ----------
         if (AgendaHelper.temPermissao(this)) {
             AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
 
@@ -639,12 +695,36 @@ public class ChatActivity extends AppCompatActivity {
             }
         }
 
+        sb.append("\n");
+
+        // ---------- Radar MiMo: notificacoes ----------
+        if (NotificationHelper.temPermissao(this)) {
+            List<NotificationHelper.Item> itens = NotificationHelper.listar(this);
+
+            if (itens.isEmpty()) {
+                sb.append("- NOTIFICACOES (Radar MiMo): o radar esta ligado, ")
+                  .append("mas nenhuma notificacao chegou ainda\n");
+            } else {
+                sb.append("- NOTIFICACOES REAIS DO CELULAR (Radar MiMo, mais recentes primeiro):\n");
+                sb.append(NotificationHelper.descreverParaIA(this, 12));
+                sb.append("- Total de notificacoes guardadas: ").append(itens.size()).append("\n");
+                sb.append("- Aplicativo com mais notificacoes: ")
+                  .append(NotificationHelper.appMaisAtivo(this)).append("\n");
+                sb.append("- Codigos sensiveis ja foram escondidos como •••• por seguranca.\n");
+            }
+        } else {
+            sb.append("- NOTIFICACOES: o Radar MiMo esta desligado. Se o usuario perguntar sobre ")
+              .append("notificacoes, explique com simpatia que basta abrir o painel inicial e ")
+              .append("tocar no cartao Radar MiMo para ligar.\n");
+        }
+
         sb.append("\nCOMO USAR ESTES DADOS:\n")
           .append("- Ao falar de agenda, cite os compromissos listados acima, com dia e horario.\n")
           .append("- Compromissos marcados como 'dia todo' ocupam o dia inteiro: nunca diga que ja passaram.\n")
           .append("- Compromissos marcados como 'acontecendo agora' estao em andamento neste momento.\n")
           .append("- Se o usuario perguntar o que tem na agenda de hoje, filtre os que sao de hoje.\n")
-          .append("- Use exatamente a temperatura informada acima, nunca um valor diferente.\n");
+          .append("- Use exatamente a temperatura informada acima, nunca um valor diferente.\n")
+          .append("- Ao falar de notificacoes, cite os aplicativos e os assuntos reais listados acima.\n");
 
         return sb.toString();
     }
