@@ -17,7 +17,6 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -32,13 +31,7 @@ import java.util.Locale;
 
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
- *
- * Alem de conversar, o MiMo entende comandos naturais sobre o Radar
- * MiMo, respondidos na hora, sem gastar API:
- *  - "limpa o radar"
- *  - "ignora as notificacoes do sistema"
- *  - "volta a pegar as notificacoes do sistema"
- *  - "como esta meu radar?"
+ * Todos os avisos usam o padrao elegante do DialogHelper.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -144,7 +137,8 @@ public class ChatActivity extends AppCompatActivity {
                 });
 
         String prompt = getIntent().getStringExtra(MainActivity.EXTRA_PROMPT);
-        if (prompt != null && !prompt.isEmpty()) {
+        if (savedInstanceState == null && prompt != null && !prompt.isEmpty()) {
+            getIntent().removeExtra(MainActivity.EXTRA_PROMPT);
             edtMessage.setText(prompt);
             edtMessage.postDelayed(this::sendMessage, 350);
         } else {
@@ -231,9 +225,11 @@ public class ChatActivity extends AppCompatActivity {
                 "Radar MiMo",
                 "Limpar conversa"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Ajustes da conversa")
-                .setItems(options, (d, which) -> {
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_profile)
+                .titulo("Ajustes da conversa")
+                .lista(options, which -> {
                     if (which == 0) {
                         startActivity(new Intent(this, SettingsActivity.class));
                     } else if (which == 1) {
@@ -247,8 +243,8 @@ public class ChatActivity extends AppCompatActivity {
                         confirmClearChat();
                     }
                 })
-                .setNegativeButton("Fechar", null)
-                .show();
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     private void showPermissionsDialog() {
@@ -263,10 +259,11 @@ public class ChatActivity extends AppCompatActivity {
                 + "como está o tempo aí, quais são os seus compromissos e o que "
                 + "chegou de importante no celular. Tudo fica guardado apenas no seu aparelho.";
 
-        new AlertDialog.Builder(this)
-                .setTitle("Permissões do celular")
-                .setMessage(mensagem)
-                .setPositiveButton("Autorizar agora", (d, w) -> {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_pin)
+                .titulo("Permissões do celular")
+                .mensagem(mensagem)
+                .positivo("Autorizar agora", () -> {
                     ArrayList<String> faltando = new ArrayList<>();
                     if (!temLocal) {
                         faltando.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
@@ -287,32 +284,35 @@ public class ChatActivity extends AppCompatActivity {
                                 faltando.toArray(new String[0]), 1301);
                     }
                 })
-                .setNegativeButton("Fechar", null)
-                .show();
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     private void confirmClearChat() {
-        new AlertDialog.Builder(this)
-                .setTitle("Limpar conversa")
-                .setMessage("Isso apaga o histórico desta conversa. Deseja continuar?")
-                .setPositiveButton("Limpar", (d, w) -> {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_history)
+                .titulo("Limpar conversa")
+                .mensagem("Isso apaga o histórico desta conversa. Deseja continuar?")
+                .positivo("Limpar", () -> {
                     adapter.setMessages(new ArrayList<>());
                     store.saveChat(adapter.getMessages());
                     addWelcomeMessage();
                     scrollToBottom();
                 })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                .negativo("Cancelar", null)
+                .exibir();
     }
 
     private void showPlusMenu() {
         String[] options = {"Câmera (chega em breve)", "Anexar arquivo (chega em breve)"};
-        new AlertDialog.Builder(this)
-                .setTitle("Adicionar")
-                .setItems(options, (d, which) ->
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_plus_circle)
+                .titulo("Adicionar")
+                .lista(options, which ->
                         Toast.makeText(this, options[which], Toast.LENGTH_SHORT).show())
-                .setNegativeButton("Fechar", null)
-                .show();
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     // ==================== CONVERSA ====================
@@ -388,10 +388,6 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== COMANDOS DO RADAR MIMO ====================
 
-    /**
-     * Entende pedidos naturais sobre o Radar MiMo e responde na hora,
-     * sem precisar consultar a IA. Devolve null quando nao for comando.
-     */
     private String entenderComandoDoRadar(String texto) {
         if (texto == null) {
             return null;
@@ -403,7 +399,6 @@ public class ChatActivity extends AppCompatActivity {
 
         boolean falaDeRadar = t.contains("radar")
                 || t.contains("notifica")
-                || t.contains("notificaç")
                 || t.contains("sistema");
 
         if (!falaDeRadar) {
@@ -428,8 +423,7 @@ public class ChatActivity extends AppCompatActivity {
         boolean falaDeSistema = t.contains("sistema");
         boolean querIgnorar = t.contains("ignor") || t.contains("deslig")
                 || t.contains("para de") || t.contains("pare de")
-                || t.contains("nao quero") || t.contains("não quero")
-                || t.contains("tira") || t.contains("remove");
+                || t.contains("nao quero") || t.contains("tira") || t.contains("remove");
 
         if (falaDeSistema && querIgnorar) {
             NotificationHelper.setIncluirSistema(this, false);
@@ -474,7 +468,8 @@ public class ChatActivity extends AppCompatActivity {
               .append(total == 1 ? " notificação" : " notificações");
 
             if (sistema > 0) {
-                sb.append(" — ").append(sistema).append(sistema == 1 ? " delas é do sistema" : " delas são do sistema");
+                sb.append(" — ").append(sistema)
+                  .append(sistema == 1 ? " delas é do sistema" : " delas são do sistema");
             }
             sb.append(". ");
 
