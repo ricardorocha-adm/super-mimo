@@ -11,15 +11,20 @@ android {
         minSdk 26
         targetSdk 35
 
-        // ATENCAO: estas duas linhas sao alteradas automaticamente
-        // pelo GitHub Actions a cada build. Nao mude os numeros.
+        // ATENCAO: estas duas linhas sao trocadas automaticamente
+        // pelo GitHub Actions a cada build. NAO mude os numeros aqui.
         versionCode 1
         versionName "1.0"
     }
 
-    // Assinatura eterna do Super MiMo.
-    // O arquivo app/supermimo.keystore fica guardado no repositorio.
-    // Com ele, todo APK instala por cima do anterior, sem desinstalar.
+    // ============================================================
+    //  ASSINATURA ETERNA DO SUPER MIMO
+    //  Arquivo: app/supermimo.keystore (guardado no repositorio)
+    //
+    //  ESTA ASSINATURA NUNCA PODE MUDAR.
+    //  Se mudar, o Android recusa instalar por cima do app
+    //  que ja esta no celular.
+    // ============================================================
     signingConfigs {
         eterna {
             storeFile file("${projectDir}/supermimo.keystore")
@@ -27,7 +32,7 @@ android {
             keyAlias "supermimo"
             keyPassword "supermimo2026"
 
-            // Assinaturas v1 e v2 juntas: funciona em qualquer Android
+            // V1 + V2 juntas: funciona em qualquer versao do Android
             enableV1Signing true
             enableV2Signing true
             enableV3Signing false
@@ -46,7 +51,7 @@ android {
         }
     }
 
-    // Garante que o APK de saida seja sempre assinado com a chave eterna
+    // O APK sai sempre com o mesmo nome, facil de achar
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
             output.outputFileName = "SuperMiMo.apk"
