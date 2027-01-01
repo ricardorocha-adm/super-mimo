@@ -19,7 +19,10 @@ import android.widget.TextView;
  * Padrao unico de caixas de aviso do Super MiMo.
  *
  * Todo dialogo do app nasce daqui: fundo azul profundo, borda ciana fina,
- * cantos arredondados, iculo no titulo, texto com respiro e botoes pilula.
+ * cantos arredondados, icone no titulo, texto com respiro e botoes pilula.
+ *
+ * REGRA DE COMPORTAMENTO: a caixa so fecha quando o usuario toca em um
+ * botao. Clicar fora ou dentro nao fecha, para o aviso nao se perder.
  *
  * Uso basico:
  *
@@ -65,7 +68,8 @@ public class DialogHelper {
 
     private String[] itens;
     private AcaoLista acaoLista;
-    private boolean cancelavel = true;
+
+    private boolean fecharAoTocarFora = false;
 
     private DialogHelper(Activity activity) {
         this.activity = activity;
@@ -140,8 +144,12 @@ public class DialogHelper {
         return this;
     }
 
-    public DialogHelper cancelavel(boolean valor) {
-        this.cancelavel = valor;
+    /**
+     * Permite fechar tocando fora da caixa.
+     * O padrao do Super MiMo e false: a caixa so fecha nos botoes.
+     */
+    public DialogHelper fecharAoTocarFora(boolean valor) {
+        this.fecharAoTocarFora = valor;
         return this;
     }
 
@@ -206,8 +214,10 @@ public class DialogHelper {
             configurarBotao(botaoPositivo, textoPositivo, acaoPositiva, dialog);
 
             dialog.setContentView(raiz);
-            dialog.setCancelable(cancelavel);
-            dialog.setCanceledOnTouchOutside(cancelavel);
+
+            // REGRA DO APP: so fecha no botao. Clicar fora nao fecha.
+            dialog.setCancelable(fecharAoTocarFora);
+            dialog.setCanceledOnTouchOutside(fecharAoTocarFora);
 
             Window janela = dialog.getWindow();
             if (janela != null) {
