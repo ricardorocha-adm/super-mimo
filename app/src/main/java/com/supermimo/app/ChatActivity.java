@@ -30,6 +30,7 @@ import java.util.Locale;
  * Super MiMo — Tela 2: Espaco de Conversa.
  * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo.
  * Mantem todo o cerebro do app: memoria, personalidade, voz e historico.
+ * O botao de som no topo liga e desliga a voz do MiMo com um toque.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -43,6 +44,7 @@ public class ChatActivity extends AppCompatActivity {
     private EditText edtMessage;
     private TextView txtTyping, txtChatStatus;
     private View viewChatDot, viewChatDot2;
+    private ImageView btnSoundToggle;
 
     private TextToSpeech tts;
     private MediaPlayer mediaPlayer;
@@ -66,6 +68,7 @@ public class ChatActivity extends AppCompatActivity {
         txtChatStatus = findViewById(R.id.txtChatStatus);
         viewChatDot = findViewById(R.id.viewChatDot);
         viewChatDot2 = findViewById(R.id.viewChatDot2);
+        btnSoundToggle = findViewById(R.id.btnSoundToggle);
 
         ImageView btnBack = findViewById(R.id.btnBack);
         ImageView btnChatSearch = findViewById(R.id.btnChatSearch);
@@ -76,6 +79,7 @@ public class ChatActivity extends AppCompatActivity {
         ImageView btnSend = findViewById(R.id.btnSend);
 
         updateStatus();
+        updateSoundIcon();
 
         // ---------- Conversa ----------
         adapter = new ChatAdapter();
@@ -112,6 +116,7 @@ public class ChatActivity extends AppCompatActivity {
 
         // ---------- Botoes ----------
         btnBack.setOnClickListener(v -> finish());
+        btnSoundToggle.setOnClickListener(v -> toggleSound());
         btnChatSearch.setOnClickListener(v ->
                 startActivity(new Intent(this, SearchActivity.class)));
         btnChatSettings.setOnClickListener(v -> showChatSettings());
@@ -149,6 +154,7 @@ public class ChatActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         updateStatus();
+        updateSoundIcon();
     }
 
     // ==================== STATUS ====================
@@ -169,6 +175,33 @@ public class ChatActivity extends AppCompatActivity {
             return net != null && net.isConnected();
         } catch (Exception e) {
             return true;
+        }
+    }
+
+    // ==================== SOM (LIGAR E DESLIGAR) ====================
+
+    private void toggleSound() {
+        boolean novo = !store.isSoundOn();
+        store.setSoundOn(novo);
+        if (!novo) {
+            stopSpeaking();
+        }
+        updateSoundIcon();
+        Toast.makeText(this,
+                novo ? "Voz do MiMo ligada" : "Voz do MiMo desligada",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateSoundIcon() {
+        if (btnSoundToggle == null) {
+            return;
+        }
+        if (store.isSoundOn()) {
+            btnSoundToggle.setImageResource(R.drawable.ic_volume_on);
+            btnSoundToggle.setAlpha(1.0f);
+        } else {
+            btnSoundToggle.setImageResource(R.drawable.ic_volume_off);
+            btnSoundToggle.setAlpha(0.75f);
         }
     }
 
