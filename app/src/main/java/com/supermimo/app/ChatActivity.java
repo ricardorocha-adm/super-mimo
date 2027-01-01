@@ -28,9 +28,9 @@ import java.util.Locale;
 
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
- * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo.
+ * Ambiente limpo, focado apenas no dialogo, aberto pelo botao central do robo
+ * ou quando o usuario aciona o MiMo como assistente digital do celular.
  * Mantem todo o cerebro do app: memoria, personalidade, voz e historico.
- * O botao de som no topo liga e desliga a voz do MiMo com um toque.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -81,7 +81,6 @@ public class ChatActivity extends AppCompatActivity {
         updateStatus();
         updateSoundIcon();
 
-        // ---------- Conversa ----------
         adapter = new ChatAdapter();
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
@@ -95,7 +94,6 @@ public class ChatActivity extends AppCompatActivity {
         }
         scrollToBottom();
 
-        // ---------- Voz local (reserva) ----------
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(new Locale("pt", "BR"));
@@ -108,13 +106,11 @@ public class ChatActivity extends AppCompatActivity {
             }
         });
 
-        // ---------- Menu inferior ----------
         View navBar = findViewById(R.id.navBar);
         if (navBar != null) {
             new NavBarHelper(this, navBar, NavBarHelper.TAB_MIMO);
         }
 
-        // ---------- Botoes ----------
         btnBack.setOnClickListener(v -> finish());
         btnSoundToggle.setOnClickListener(v -> toggleSound());
         btnChatSearch.setOnClickListener(v ->
@@ -126,7 +122,6 @@ public class ChatActivity extends AppCompatActivity {
                 "Conversa por voz ao vivo chega no próximo pacote", Toast.LENGTH_SHORT).show());
         btnPlus.setOnClickListener(v -> showPlusMenu());
 
-        // ---------- Microfone ----------
         speechLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -140,7 +135,6 @@ public class ChatActivity extends AppCompatActivity {
                     }
                 });
 
-        // ---------- Veio um pedido pronto do painel? ----------
         String prompt = getIntent().getStringExtra(MainActivity.EXTRA_PROMPT);
         if (prompt != null && !prompt.isEmpty()) {
             edtMessage.setText(prompt);
@@ -155,6 +149,20 @@ public class ChatActivity extends AppCompatActivity {
         super.onResume();
         updateStatus();
         updateSoundIcon();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AssistantHelper.REQUEST_ASSISTANT_ROLE) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this,
+                        "Pronto! O Super MiMo agora é o seu assistente digital.",
+                        Toast.LENGTH_LONG).show();
+            } else {
+                AssistantHelper.showManualInstructions(this);
+            }
+        }
     }
 
     // ==================== STATUS ====================
@@ -178,7 +186,7 @@ public class ChatActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== SOM (LIGAR E DESLIGAR) ====================
+    // ==================== SOM ====================
 
     private void toggleSound() {
         boolean novo = !store.isSoundOn();
@@ -208,12 +216,18 @@ public class ChatActivity extends AppCompatActivity {
     // ==================== COMPLEMENTOS ====================
 
     private void showChatSettings() {
-        String[] options = {"Perfil e ajustes do MiMo", "Limpar conversa"};
+        String[] options = {
+                "Perfil e ajustes do MiMo",
+                "Definir como assistente do celular",
+                "Limpar conversa"
+        };
         new AlertDialog.Builder(this)
                 .setTitle("Ajustes da conversa")
                 .setItems(options, (d, which) -> {
                     if (which == 0) {
                         startActivity(new Intent(this, SettingsActivity.class));
+                    } else if (which == 1) {
+                        AssistantHelper.requestAssistantRole(this);
                     } else {
                         confirmClearChat();
                     }
