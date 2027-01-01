@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_space_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="16dp">
+
+    <!-- Icone: emoji para espacos criados -->
+    <TextView
+        android:id="@+id/itemSpaceEmoji"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/bg_space_icon"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="💼"
+        android:textSize="20sp" />
+
+    <!-- Icone: desenhado, exclusivo do MiMo Hub -->
+    <FrameLayout
+        android:id="@+id/itemSpaceIconBox"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/bg_space_icon"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription=""
+            android:src="@drawable/ic_inbox" />
+    </FrameLayout>
+
+    <!-- Nome, descricao e contagem -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/itemSpaceName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Trabalho"
+                android:textColor="@color/texto_claro"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/itemSpaceBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_dialog_day"
+                android:includeFontPadding="false"
+                android:paddingStart="8dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="3dp"
+                android:text="Aberto"
+                android:textColor="@color/ciano"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/itemSpaceDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="Assuntos do escritório"
+            android:textColor="@color/texto_suave"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/itemSpaceCount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:includeFontPadding="false"
+            android:text="12 mensagens"
+            android:textColor="#6E8494"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Seta -->
+    <ImageView
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="8dp"
+        android:contentDescription=""
+        android:src="@drawable/ic_chevron_right" />
+</LinearLayout>
