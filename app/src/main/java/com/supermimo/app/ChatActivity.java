@@ -34,14 +34,11 @@ import java.util.Locale;
 /**
  * Super MiMo — Tela 2: Espaco de Conversa.
  *
- * Cada espaco tem a propria conversa. O seletor no topo mostra o espaco
- * aberto e permite trocar na hora, centralizado na tela.
- *
- * Versao 5.7:
- * - Cabecalho limpo: o sinal de conexao aparece uma unica vez, na bolinha
- *   do avatar. O texto "Conectado • Ativo" foi removido por ser redundante.
- * - O seletor de espaco fica centralizado na tela.
- * - O teclado nunca cobre a caixa de escrever.
+ * Versao 5.8:
+ * - Mensagem de boas-vindas dos espacos com frase mais natural:
+ *   "Este espaco e para falarmos de ..."
+ * - Cabecalho limpo, seletor de espaco centralizado.
+ * - Teclado nunca cobre a caixa de escrever.
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -90,10 +87,6 @@ public class ChatActivity extends AppCompatActivity {
         View composerArea = findViewById(R.id.composerArea);
         View chatRoot = findViewById(R.id.chatRoot);
 
-        // Teclado e barra de status:
-        // no Android 11+, medimos o teclado de verdade e aplicamos o espaco
-        // exato no fundo do layout. Assim a caixa de escrever sempre aparece
-        // acima do teclado, e o cabecalho fica abaixo da barra do sistema.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             getWindow().setSoftInputMode(
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
@@ -110,7 +103,6 @@ public class ChatActivity extends AppCompatActivity {
                 view.setPadding(barras.left, barras.top, barras.right,
                         Math.max(barras.bottom, teclado.bottom));
 
-                // Enquanto digita, o menu inferior sai para dar espaco ao texto.
                 if (navBar != null) {
                     navBar.setVisibility(tecladoAberto ? View.GONE : View.VISIBLE);
                 }
@@ -125,7 +117,6 @@ public class ChatActivity extends AppCompatActivity {
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
 
-        // Se veio um espaco escolhido, ele passa a ser o ativo.
         String espacoPedido = getIntent().getStringExtra(SpacesActivity.EXTRA_ABRIR_ESPACO);
         if (espacoPedido != null && !espacoPedido.isEmpty()) {
             spaceStore.setAtivo(espacoPedido);
@@ -175,7 +166,6 @@ public class ChatActivity extends AppCompatActivity {
             btnSpacePicker.setOnClickListener(v -> abrirSeletorDeEspacos());
         }
 
-        // Quando o campo ganha foco, garante que a caixa de escrever fique visivel.
         edtMessage.setOnFocusChangeListener((view, temFoco) -> {
             if (temFoco && composerArea != null) {
                 composerArea.postDelayed(() -> {
@@ -246,7 +236,6 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== BOTAO DE ENVIAR ====================
 
-    /** Faz o botao de enviar acender quando existe texto e apagar quando nao existe. */
     private void configurarBotaoEnviar() {
         try {
             edtMessage.addTextChangedListener(new TextWatcher() {
@@ -269,7 +258,6 @@ public class ChatActivity extends AppCompatActivity {
         }
     }
 
-    /** Acende ou apaga o circulo do botao de enviar. */
     private void atualizarEstadoDoEnviar() {
         try {
             if (btnSend == null || edtMessage == null) {
@@ -294,7 +282,6 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== ESPACOS ====================
 
-    /** Atualiza o seletor do topo com o espaco aberto. */
     private void atualizarSeletorDeEspaco() {
         try {
             Space espaco = spaceStore.ativo();
@@ -309,7 +296,6 @@ public class ChatActivity extends AppCompatActivity {
         }
     }
 
-    /** Carrega na tela a conversa do espaco aberto. */
     private void carregarConversaDoEspacoAtivo() {
         try {
             atualizarSeletorDeEspaco();
@@ -322,7 +308,6 @@ public class ChatActivity extends AppCompatActivity {
         }
     }
 
-    /** Abre o seletor para trocar de espaco. */
     private void abrirSeletorDeEspacos() {
         SpaceDialogHelper.mostrar(this,
                 espaco -> {
@@ -344,10 +329,6 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== STATUS ====================
 
-    /**
-     * O sinal de conexao aparece uma unica vez, na bolinha do avatar.
-     * Verde quando ha internet, cinza quando nao ha.
-     */
     private void updateStatus() {
         try {
             boolean online = isOnline();
@@ -505,6 +486,10 @@ public class ChatActivity extends AppCompatActivity {
 
     // ==================== CONVERSA ====================
 
+    /**
+     * Mensagem de boas-vindas do espaco.
+     * A descricao do espaco entra na frase: "Este espaco e para falarmos de ..."
+     */
     private void addWelcomeMessage() {
         String name = extractName();
         Space espaco = spaceStore.ativo();
@@ -523,9 +508,12 @@ public class ChatActivity extends AppCompatActivity {
         } else {
             welcome.append(" Estamos no espaço ").append(espaco.icone).append(" ")
                    .append(espaco.nome).append(".\n\n");
-            if (espaco.descricao != null && !espaco.descricao.isEmpty()) {
-                welcome.append("Aqui é o lugar de ").append(espaco.descricao).append(". ");
+
+            if (espaco.descricao != null && !espaco.descricao.trim().isEmpty()) {
+                welcome.append("Este espaço é para falarmos de ")
+                       .append(espaco.descricao.trim()).append(". ");
             }
+
             welcome.append("Tudo que conversarmos por aqui fica guardado só neste espaço, ")
                    .append("sem misturar com os outros. Pode mandar!");
         }
@@ -551,14 +539,12 @@ public class ChatActivity extends AppCompatActivity {
         store.saveChat(adapter.getMessages());
         scrollToBottom();
 
-        // Comandos do Radar MiMo: o proprio app resolve, na hora.
         String respostaRadar = entenderComandoDoRadar(text);
         if (respostaRadar != null) {
             responderNaHora(respostaRadar);
             return;
         }
 
-        // Data, hora e fuso: o proprio app responde, com o relogio do celular.
         TimeHelper.Tipo tipo = TimeHelper.identificar(text);
         if (tipo != TimeHelper.Tipo.NENHUM) {
             responderNaHora(TimeHelper.responder(tipo, extractName()));
@@ -572,7 +558,6 @@ public class ChatActivity extends AppCompatActivity {
         atualizarClima(() -> enviarParaIA());
     }
 
-    /** Resposta imediata, sem IA: usada para comandos e dados de relogio. */
     private void responderNaHora(String resposta) {
         if (resposta == null || resposta.isEmpty()) {
             return;
@@ -614,7 +599,6 @@ public class ChatActivity extends AppCompatActivity {
         String nome = extractName();
         String virgula = nome.isEmpty() ? "" : ", " + nome;
 
-        // ----- Limpar o Radar -----
         if ((t.contains("limp") || t.contains("apag") || t.contains("zer"))
                 && (t.contains("radar") || t.contains("notifica"))) {
             if (!NotificationHelper.temPermissao(this)) {
@@ -625,7 +609,6 @@ public class ChatActivity extends AppCompatActivity {
             return "Pronto" + virgula + ". Limpei o Radar — nenhuma notificação guardada agora.";
         }
 
-        // ----- Ignorar notificacoes do sistema -----
         boolean falaDeSistema = t.contains("sistema");
         boolean querIgnorar = t.contains("ignor") || t.contains("deslig")
                 || t.contains("para de") || t.contains("pare de")
@@ -638,7 +621,6 @@ public class ChatActivity extends AppCompatActivity {
                     + "Se mudar de ideia, é só me pedir para voltar a guardá-las.";
         }
 
-        // ----- Voltar a guardar notificacoes do sistema -----
         boolean querIncluir = t.contains("volt") || t.contains("inclu")
                 || t.contains("ativ") || t.contains("lig") || t.contains("guard");
 
@@ -648,7 +630,6 @@ public class ChatActivity extends AppCompatActivity {
                     + "Elas trazem atualizações, segurança, bateria e armazenamento.";
         }
 
-        // ----- Estado do Radar -----
         if (t.contains("como esta") || t.contains("como está") || t.contains("status")
                 || t.contains("situacao") || t.contains("situação")
                 || t.contains("quantas") || t.contains("quantos")) {
@@ -906,7 +887,6 @@ public class ChatActivity extends AppCompatActivity {
           .append("Se precisar mencionar o dia de hoje ou a hora, copie exatamente os valores acima. ")
           .append("Dia da semana e data sempre andam juntos: nao troque um pelo outro.\n\n");
 
-        // ----- Espaco atual -----
         try {
             Space espaco = spaceStore.ativo();
             sb.append("- ESPACO DE CONVERSA ATUAL: ").append(espaco.nome);
