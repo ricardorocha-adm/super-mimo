@@ -618,7 +618,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void menuArquivos() {
         DialogHelper.mostrar(this)
-                .icone(R.drawable.ic_folder)
+                .icone(R.drawable.ic_radar)
                 .titulo("Arquivos")
                 .mensagem("O que você quer fazer?")
                 .lista(new String[]{
@@ -636,7 +636,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void menuAutomatico() {
         DialogHelper.mostrar(this)
-                .icone(R.drawable.ic_bolt)
+                .icone(R.drawable.ic_radar)
                 .titulo("Automático")
                 .mensagem("O que o MiMo pode fazer sozinho por você?")
                 .lista(new String[]{
