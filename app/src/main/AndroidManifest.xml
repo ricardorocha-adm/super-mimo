@@ -29,7 +29,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Registro do Super MiMo como assistente digital do Android -->
         <activity
             android:name=".AssistActivity"
             android:excludeFromRecents="true"
@@ -41,9 +40,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Tela das notificacoes capturadas pelo Radar MiMo -->
         <activity
             android:name=".RadarActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ExportarActivity"
             android:exported="false" />
 
         <activity
