@@ -41,6 +41,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Tela das notificacoes capturadas pelo Radar MiMo -->
+        <activity
+            android:name=".RadarActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ChatActivity"
             android:exported="false"
@@ -86,4 +91,5 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
     </application>
+
 </manifest>
