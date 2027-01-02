@@ -1,380 +1,125 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:fitsSystemWindows="true"
-    android:scrollbars="none">
+    android:orientation="vertical">
 
+    <!-- Cabecalho -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
-        <!-- Titulo -->
+        <ImageView
+            android:id="@+id/btnBackSearch"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Voltar"
+            android:padding="9dp"
+            android:src="@drawable/ic_back" />
+
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ajustes"
+            android:layout_marginStart="6dp"
+            android:text="Buscar"
             android:textColor="@color/texto_claro"
-            android:textSize="28sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="24dp"
-            android:text="Deixe o MiMo do seu jeito"
-            android:textColor="@color/texto_suave"
-            android:textSize="14sp" />
-
-        <!-- Card: Chave da API MiMo -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_bubble_mimo"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Chave da API MiMo"
-                android:textColor="@color/texto_claro"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtApiKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_input"
-                android:hint="sk-cole-sua-chave-aqui"
-                android:inputType="textPassword"
-                android:padding="14dp"
-                android:textColor="@color/texto_claro"
-                android:textColorHint="@color/texto_suave"
-                android:textSize="15sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Guardada apenas no seu celular. Nunca sai daqui."
-                android:textColor="@color/texto_suave"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Card: Voz -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_bubble_mimo"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Voz do MiMo"
-                android:textColor="@color/texto_claro"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/radioVoice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/radioVoiceGcloud"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:text="Voz masculina natural (Google Cloud)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/radioVoiceMimo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:text="Voz do MiMo (nuvem Xiaomi)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/radioVoiceGoogle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:text="Voz do Google (local, offline)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-            </RadioGroup>
-
-            <!-- Chave Google Cloud -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Chave da voz Google Cloud"
-                android:textColor="@color/texto_suave"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtGoogleCloudKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_input"
-                android:hint="AIza... (sua chave do Google Cloud)"
-                android:inputType="textPassword"
-                android:padding="14dp"
-                android:textColor="@color/texto_claro"
-                android:textColorHint="@color/texto_suave"
-                android:textSize="15sp" />
-
-            <!-- Voz masculina Google Cloud -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Voz masculina (Google Cloud)"
-                android:textColor="@color/texto_suave"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/radioGcloudVoice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/radioGcloudNeural2B"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp"
-                    android:text="Neural2-B (masculina, mais natural)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/radioGcloudWavenetB"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp"
-                    android:text="Wavenet-B (masculina, clássica)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-            </RadioGroup>
-
-            <!-- Voz do MiMo -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Voz do MiMo (se usar a opção MiMo)"
-                android:textColor="@color/texto_suave"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/radioVoiceId"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/radioVoiceMilo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp"
-                    android:text="Milo (masculina, equilibrada)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/radioVoiceDean"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp"
-                    android:text="Dean (masculina, mais grave)"
-                    android:textColor="@color/texto_claro"
-                    android:textSize="14sp" />
-            </RadioGroup>
-
-            <CheckBox
-                android:id="@+id/checkGoogleMale"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:text="Tom mais grave na voz local do Google"
-                android:textColor="@color/texto_claro"
-                android:textSize="14sp" />
-
-            <!-- Botao testar voz: texto branco -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnTestVoice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:background="@drawable/bg_save_pill"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:paddingStart="26dp"
-                    android:paddingTop="0dp"
-                    android:paddingEnd="26dp"
-                    android:paddingBottom="0dp"
-                    android:stateListAnimator="@null"
-                    android:text="Testar voz selecionada"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:text="A voz masculina natural (Google Cloud) é grátis até 1 milhão de caracteres por mês. Se ela falhar, o MiMo troca de voz automaticamente."
-                android:textColor="@color/texto_suave"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Card: Perfil -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_bubble_mimo"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Sobre você"
-                android:textColor="@color/texto_claro"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtProfile"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_input"
-                android:gravity="top"
-                android:hint="Ex: Me chamo Ricardo, prefiro respostas diretas e sem enrolação..."
-                android:inputType="textMultiLine"
-                android:minLines="3"
-                android:padding="14dp"
-                android:textColor="@color/texto_claro"
-                android:textColorHint="@color/texto_suave"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <!-- Card: Memorias -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_bubble_mimo"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Memórias e preferências"
-                android:textColor="@color/texto_claro"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtMemory"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_input"
-                android:gravity="top"
-                android:hint="Ex: Gosto de tecnologia, tenho um Xiaomi 17 Ultra, tomo café sem açúcar..."
-                android:inputType="textMultiLine"
-                android:minLines="4"
-                android:padding="14dp"
-                android:textColor="@color/texto_claro"
-                android:textColorHint="@color/texto_suave"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <!-- Botao salvar: texto branco -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnSave"
-                android:layout_width="wrap_content"
-                android:layout_height="50dp"
-                android:background="@drawable/bg_save_pill"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="44dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="44dp"
-                android:paddingBottom="0dp"
-                android:stateListAnimator="@null"
-                android:text="Salvar ajustes"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Status: aparece apenas quando ha algo a dizer -->
-        <TextView
-            android:id="@+id/txtStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="8dp"
-            android:gravity="center"
-            android:text=""
-            android:textColor="@color/ciano"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
     </LinearLayout>
-</ScrollView>
+
+    <!-- Campo de busca -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/bg_input"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="4dp">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="Buscar"
+            android:src="@drawable/ic_search" />
+
+        <EditText
+            android:id="@+id/edtSearch"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="O que você quer encontrar?"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="14dp"
+            android:textColor="@color/texto_claro"
+            android:textColorHint="@color/texto_suave"
+            android:textSize="15sp" />
+
+        <ImageView
+            android:id="@+id/btnClearSearch"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Limpar busca"
+            android:padding="10dp"
+            android:src="@drawable/ic_close"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Contagem de resultados -->
+    <TextView
+        android:id="@+id/txtResultCount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="6dp"
+        android:text=""
+        android:textColor="@color/texto_suave"
+        android:textSize="13sp" />
+
+    <!-- Lista de resultados -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/listResults"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="16dp"
+        android:scrollbars="none" />
+
+    <!-- Mensagem quando nao ha nada -->
+    <TextView
+        android:id="@+id/txtEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:lineSpacingExtra="4dp"
+        android:paddingStart="32dp"
+        android:paddingTop="40dp"
+        android:paddingEnd="32dp"
+        android:text="Digite algo para buscar nas suas conversas"
+        android:textColor="@color/texto_suave"
+        android:textSize="14sp" />
+</LinearLayout>
