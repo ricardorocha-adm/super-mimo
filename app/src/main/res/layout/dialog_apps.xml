@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_panel"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:text="Abrir aplicativo"
+        android:textColor="@color/texto_claro"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="Toque em um aplicativo para abrir."
+        android:textColor="@color/texto_suave"
+        android:textSize="12sp" />
+
+    <ScrollView
+        android:id="@+id/appsDialogScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/appsDialogLista"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnAppsFechar"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_pill_cyan_ghost"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="26dp"
+            android:paddingEnd="26dp"
+            android:stateListAnimator="@null"
+            android:text="Fechar"
+            android:textAllCaps="false"
+            android:textColor="@color/ciano"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>
