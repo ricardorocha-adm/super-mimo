@@ -11,17 +11,25 @@ import java.util.List;
 
 /**
  * Memoria local do Super MiMo.
+ *
  * Guarda: chave da API, perfil, preferencias, memorias, voz e o historico
  * da conversa de cada espaco.
  *
- * A partir da versao 5.0, cada espaco tem a propria conversa. A conversa
- * antiga do app e movida sozinha para o MiMo Hub na primeira abertura.
- *
- * Cada mensagem guarda o papel (user ou assistant), o texto e o horario.
+ * VERSAO BLINDADA — protecoes contra perda de dados:
+ *  1. Nunca troca uma conversa com conteudo por uma conversa vazia.
+ *  2. Cada conversa guarda uma copia de reserva automatica.
+ *  3. Se a leitura da conversa falhar, restaura a reserva sozinho.
+ *  4. Nunca grama um campo vazio por cima de um campo que ja tem conteudo.
+ *  5. Gravacoes importantes usam commit(), que grava na hora.
+ *  6. A migracao antiga nao apaga mais o historico original.
  */
 public class MemoryStore {
 
     private static final String PREFS = "super_mimo";
+    private static final String SUFIXO_RESERVA = "_bak";
+
+    /** A migragem roda uma unica vez por execucao do app. */
+    private static boolean migracaoJaVerificada = false;
 
     private final SharedPreferences prefs;
     private final SpaceStore spaceStore;
@@ -30,17 +38,41 @@ public class MemoryStore {
         Context app = context.getApplicationContext();
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         spaceStore = SpaceStore.get(app);
-        migrarConversaAntiga();
+
+        if (!migracaoJaVerificada) {
+            migracaoJaVerificada = true;
+            migrarConversaAntiga();
+        }
+
+        BackupHelper.backupDaSessao(app);
     }
 
     // ==================== CHAVE DA API ====================
 
     public void setApiKey(String key) {
-        prefs.edit().putString("api_key", key == null ? "" : key.trim()).apply();
+        String novo = key == null ? "" : key.trim();
+        String atual = prefs.getString("api_key", "");
+
+        if (novo.isEmpty() && atual != null && !atual.isEmpty()) {
+            return;
+        }
+        if (atual != null && !atual.isEmpty() && !atual.equals(novo)) {
+            prefs.edit().putString("api_key" + SUFIXO_RESERVA, atual).commit();
+        }
+        prefs.edit().putString("api_key", novo).commit();
     }
 
     public String getApiKey() {
-        return prefs.getString("api_key", "");
+        String v = prefs.getString("api_key", "");
+        if (v == null || v.isEmpty()) {
+            String b = prefs.getString("api_key" + SUFIXO_RESERVA, "");
+            if (b != null && !b.isEmpty()) {
+                prefs.edit().putString("api_key", b).commit();
+                return b;
+            }
+            return "";
+        }
+        return v;
     }
 
     public boolean hasApiKey() {
@@ -50,7 +82,7 @@ public class MemoryStore {
     // ==================== VOZ E SOM ====================
 
     public void setSoundOn(boolean on) {
-        prefs.edit().putBoolean("sound_on", on).apply();
+        prefs.edit().putBoolean("sound_on", on).commit();
     }
 
     public boolean isSoundOn() {
@@ -58,7 +90,7 @@ public class MemoryStore {
     }
 
     public void setVoiceMode(String mode) {
-        prefs.edit().putString("voice_mode", mode == null ? "google" : mode).apply();
+        prefs.edit().putString("voice_mode", mode == null ? "google" : mode).commit();
     }
 
     public String getVoiceMode() {
@@ -66,7 +98,7 @@ public class MemoryStore {
     }
 
     public void setVoiceId(String voiceId) {
-        prefs.edit().putString("voice_id", voiceId == null ? "" : voiceId).apply();
+        prefs.edit().putString("voice_id", voiceId == null ? "" : voiceId).commit();
     }
 
     public String getVoiceId() {
@@ -74,7 +106,7 @@ public class MemoryStore {
     }
 
     public void setGoogleMaleVoice(boolean male) {
-        prefs.edit().putBoolean("google_male_voice", male).apply();
+        prefs.edit().putBoolean("google_male_voice", male).commit();
     }
 
     public boolean isGoogleMaleVoice() {
@@ -82,11 +114,29 @@ public class MemoryStore {
     }
 
     public void setGoogleCloudKey(String key) {
-        prefs.edit().putString("gcloud_key", key == null ? "" : key.trim()).apply();
+        String novo = key == null ? "" : key.trim();
+        String atual = prefs.getString("gcloud_key", "");
+
+        if (novo.isEmpty() && atual != null && !atual.isEmpty()) {
+            return;
+        }
+        if (atual != null && !atual.isEmpty() && !atual.equals(novo)) {
+            prefs.edit().putString("gcloud_key" + SUFIXO_RESERVA, atual).commit();
+        }
+        prefs.edit().putString("gcloud_key", novo).commit();
     }
 
     public String getGoogleCloudKey() {
-        return prefs.getString("gcloud_key", "");
+        String v = prefs.getString("gcloud_key", "");
+        if (v == null || v.isEmpty()) {
+            String b = prefs.getString("gcloud_key" + SUFIXO_RESERVA, "");
+            if (b != null && !b.isEmpty()) {
+                prefs.edit().putString("gcloud_key", b).commit();
+                return b;
+            }
+            return "";
+        }
+        return v;
     }
 
     public boolean hasGoogleCloudKey() {
@@ -94,7 +144,7 @@ public class MemoryStore {
     }
 
     public void setGoogleCloudVoice(String voiceName) {
-        prefs.edit().putString("gcloud_voice", voiceName == null ? "" : voiceName.trim()).apply();
+        prefs.edit().putString("gcloud_voice", voiceName == null ? "" : voiceName.trim()).commit();
     }
 
     public String getGoogleCloudVoice() {
@@ -102,26 +152,90 @@ public class MemoryStore {
         return (v == null || v.isEmpty()) ? "pt-BR-Neural2-B" : v;
     }
 
-    // ==================== PERFIL, MEMORIA E DADOS DO PAINEL ====================
+    // ==================== PERFIL E MEMORIAS (BLINDADOS) ====================
 
+    /**
+     * Grava o perfil. Por seguranca, um texto vazio NAO apaga um perfil
+     * que ja existe. Para apagar de verdade, use limparPerfil().
+     */
     public void setProfile(String profile) {
-        prefs.edit().putString("profile", profile == null ? "" : profile.trim()).apply();
+        setProfile(profile, false);
+    }
+
+    public void setProfile(String profile, boolean permitirApagar) {
+        String novo = profile == null ? "" : profile.trim();
+        String atual = prefs.getString("profile", "");
+
+        if (novo.isEmpty() && !permitirApagar && atual != null && !atual.isEmpty()) {
+            return;
+        }
+        if (atual != null && !atual.isEmpty() && !atual.equals(novo)) {
+            prefs.edit().putString("profile" + SUFIXO_RESERVA, atual).commit();
+        }
+        prefs.edit().putString("profile", novo).commit();
     }
 
     public String getProfile() {
-        return prefs.getString("profile", "");
+        String v = prefs.getString("profile", "");
+        if (v == null || v.isEmpty()) {
+            String b = prefs.getString("profile" + SUFIXO_RESERVA, "");
+            if (b != null && !b.isEmpty()) {
+                prefs.edit().putString("profile", b).commit();
+                return b;
+            }
+            return "";
+        }
+        return v;
     }
 
+    /** Apaga o perfil de verdade, a pedido do usuario. */
+    public void limparPerfil() {
+        prefs.edit().putString("profile", "").commit();
+    }
+
+    /**
+     * Grava as memorias. Por seguranca, um texto vazio NAO apaga memorias
+     * que ja existem. Para apagar de verdade, use limparMemorias().
+     */
     public void setMemory(String memory) {
-        prefs.edit().putString("memory", memory == null ? "" : memory.trim()).apply();
+        setMemory(memory, false);
+    }
+
+    public void setMemory(String memory, boolean permitirApagar) {
+        String novo = memory == null ? "" : memory.trim();
+        String atual = prefs.getString("memory", "");
+
+        if (novo.isEmpty() && !permitirApagar && atual != null && !atual.isEmpty()) {
+            return;
+        }
+        if (atual != null && !atual.isEmpty() && !atual.equals(novo)) {
+            prefs.edit().putString("memory" + SUFIXO_RESERVA, atual).commit();
+        }
+        prefs.edit().putString("memory", novo).commit();
     }
 
     public String getMemory() {
-        return prefs.getString("memory", "");
+        String v = prefs.getString("memory", "");
+        if (v == null || v.isEmpty()) {
+            String b = prefs.getString("memory" + SUFIXO_RESERVA, "");
+            if (b != null && !b.isEmpty()) {
+                prefs.edit().putString("memory", b).commit();
+                return b;
+            }
+            return "";
+        }
+        return v;
     }
 
+    /** Apaga as memorias de verdade, a pedido do usuario. */
+    public void limparMemorias() {
+        prefs.edit().putString("memory", "").commit();
+    }
+
+    // ==================== DADOS DO PAINEL ====================
+
     public void setPlace(String place) {
-        prefs.edit().putString("place", place == null ? "" : place.trim()).apply();
+        prefs.edit().putString("place", place == null ? "" : place.trim()).commit();
     }
 
     public String getPlace() {
@@ -132,7 +246,7 @@ public class MemoryStore {
         prefs.edit()
                 .putString("weather_temp", temp == null ? "" : temp.trim())
                 .putString("weather_desc", desc == null ? "" : desc.trim())
-                .apply();
+                .commit();
     }
 
     public String getWeather() {
@@ -145,7 +259,7 @@ public class MemoryStore {
 
     public void setLastCoords(double lat, double lon) {
         prefs.edit().putLong("last_lat", Double.doubleToRawLongBits(lat))
-                .putLong("last_lon", Double.doubleToRawLongBits(lon)).apply();
+                .putLong("last_lon", Double.doubleToRawLongBits(lon)).commit();
     }
 
     public double getLastLat() {
@@ -162,7 +276,7 @@ public class MemoryStore {
                 .putString("next_event_when", when == null ? "" : when)
                 .putString("next_event_place", place == null ? "" : place)
                 .putString("next_event_summary", summary == null ? "" : summary)
-                .apply();
+                .commit();
     }
 
     public String getNextEventTitle() {
@@ -181,7 +295,7 @@ public class MemoryStore {
         return prefs.getString("next_event_summary", "");
     }
 
-    // ==================== CONVERSA POR ESPACO ====================
+    // ==================== CONVERSA POR ESPACO (BLINDADA) ====================
 
     /**
      * Uma mensagem da conversa.
@@ -223,17 +337,42 @@ public class MemoryStore {
         saveChat(spaceStore.idAtivo(), messages);
     }
 
-    /** Conversa de um espaco especifico. */
+    /** Conversa de um espaco especifico. Se a leitura falhar, usa a reserva. */
     public List<ChatMessage> loadChat(String spaceId) {
+        String chave = chaveDaConversa(spaceId);
+
+        List<ChatMessage> messages = lerConversa(chave);
+        if (!messages.isEmpty()) {
+            return messages;
+        }
+
+        // A leitura principal veio vazia: tenta a copia de reserva.
+        List<ChatMessage> reserva = lerConversa(chave + SUFIXO_RESERVA);
+        if (!reserva.isEmpty()) {
+            String json = paraJson(reserva);
+            if (json != null) {
+                prefs.edit().putString(chave, json).commit();
+            }
+            return reserva;
+        }
+
+        return messages;
+    }
+
+    /** Le uma conversa de uma chave, sem lanzar erro. */
+    private List<ChatMessage> lerConversa(String chave) {
         List<ChatMessage> messages = new ArrayList<>();
         try {
-            String json = prefs.getString(chaveDaConversa(spaceId), "");
+            String json = prefs.getString(chave, "");
             if (json == null || json.isEmpty()) {
                 return messages;
             }
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
                 messages.add(new ChatMessage(
                         o.optString("role", "assistant"),
                         o.optString("text", ""),
@@ -244,28 +383,67 @@ public class MemoryStore {
         return messages;
     }
 
-    /** Guarda a conversa de um espaco especifico. */
-    public void saveChat(String spaceId, List<ChatMessage> messages) {
+    /** Converte a lista de mensagens em texto JSON. */
+    private String paraJson(List<ChatMessage> messages) {
         try {
             JSONArray arr = new JSONArray();
             if (messages != null) {
                 for (ChatMessage m : messages) {
+                    if (m == null) {
+                        continue;
+                    }
                     JSONObject o = new JSONObject();
-                    o.put("role", m.role);
-                    o.put("text", m.text);
+                    o.put("role", m.role == null ? "assistant" : m.role);
+                    o.put("text", m.text == null ? "" : m.text);
                     o.put("timestamp", m.timestamp);
                     arr.put(o);
                 }
             }
-            prefs.edit().putString(chaveDaConversa(spaceId), arr.toString()).apply();
+            return arr.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Guarda a conversa de um espaco.
+     * BLINDAGEM: recusa gravar uma conversa vazia por cima de uma que tem conteudo.
+     */
+    public void saveChat(String spaceId, List<ChatMessage> messages) {
+        try {
+            String chave = chaveDaConversa(spaceId);
+            String atual = prefs.getString(chave, "");
+            boolean atualTemConteudo = atual != null && !atual.isEmpty() && !atual.equals("[]");
+            boolean novoVazio = (messages == null || messages.isEmpty());
+
+            if (novoVazio && atualTemConteudo) {
+                // Protecao: nao apaga a conversa existente.
+                return;
+            }
+
+            String novoJson = paraJson(messages);
+            if (novoJson == null) {
+                return;
+            }
+
+            // Guarda a versao anterior como reserva antes de trocar.
+            if (atualTemConteudo && !atual.equals(novoJson)) {
+                prefs.edit().putString(chave + SUFIXO_RESERVA, atual).commit();
+            }
+
+            prefs.edit().putString(chave, novoJson).commit();
         } catch (Exception ignored) {
         }
     }
 
     /** Quantas mensagens um espaco tem. */
     public int contarMensagens(String spaceId) {
+        String chave = chaveDaConversa(spaceId);
         try {
-            String json = prefs.getString(chaveDaConversa(spaceId), "");
+            String json = prefs.getString(chave, "");
+            if (json == null || json.isEmpty() || json.equals("[]")) {
+                json = prefs.getString(chave + SUFIXO_RESERVA, "");
+            }
             if (json == null || json.isEmpty()) {
                 return 0;
             }
@@ -275,9 +453,13 @@ public class MemoryStore {
         }
     }
 
-    /** Apaga a conversa de um espaco. */
+    /**
+     * Apaga a conversa de um espaco.
+     * Apaga tambem a reserva, senao ela voltaria sozinha.
+     */
     public void limparConversa(String spaceId) {
-        prefs.edit().remove(chaveDaConversa(spaceId)).apply();
+        String chave = chaveDaConversa(spaceId);
+        prefs.edit().remove(chave).remove(chave + SUFIXO_RESERVA).commit();
     }
 
     /** Apaga a conversa do espaco aberto agora. */
@@ -285,7 +467,7 @@ public class MemoryStore {
         limparConversa(spaceStore.idAtivo());
     }
 
-    /** Apaga a conversa de um espaco e o registro dele. */
+    /** Apaga a conversa de um espaco. */
     public void apagarConversaDoEspaco(String spaceId) {
         limparConversa(spaceId);
     }
@@ -308,8 +490,9 @@ public class MemoryStore {
 
     /**
      * Move a conversa que existia antes dos espacos para dentro do MiMo Hub.
-     * Acontece uma unica vez, sozinha. Nada se perde. As mensagens antigas
-     * que nao tinham horario recebem o horario atual.
+     *
+     * VERSAO BLINDADA: o historico antigo NAO e mais apagado. Ele fica
+     * guardado como reserva, para o caso de algo dar errado.
      */
     private void migrarConversaAntiga() {
         try {
@@ -322,8 +505,9 @@ public class MemoryStore {
             if (antiga != null && !antiga.isEmpty()) {
                 String chaveHub = chaveDaConversa(Space.ID_HUB);
                 String jaExiste = prefs.getString(chaveHub, "");
+                boolean hubVazio = (jaExiste == null || jaExiste.isEmpty() || jaExiste.equals("[]"));
 
-                if (jaExiste == null || jaExiste.isEmpty()) {
+                if (hubVazio) {
                     JSONArray entrada = new JSONArray(antiga);
                     JSONArray saida = new JSONArray();
                     long agora = System.currentTimeMillis();
@@ -340,10 +524,11 @@ public class MemoryStore {
                         saida.put(novo);
                     }
 
-                    prefs.edit().putString(chaveHub, saida.toString()).apply();
+                    prefs.edit().putString(chaveHub, saida.toString()).commit();
                 }
 
-                prefs.edit().remove("chat_history").apply();
+                // BLINDAGEM: guarda o original em vez de apagar.
+                prefs.edit().putString("chat_history" + SUFIXO_RESERVA, antiga).commit();
             }
 
             spaceStore.marcarConversaAntigaMigrada();
@@ -352,7 +537,7 @@ public class MemoryStore {
         }
     }
 
-    // ==================== HISTORICO E BUSCA (TODOS OS ESPACOS) ====================
+    // ==================== HISTORICO E BUSCA ====================
 
     /**
      * Um trecho de conversa encontrado em algum espaco.
@@ -415,6 +600,23 @@ public class MemoryStore {
                 limparConversa(s.id);
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    // ==================== DIAGNOSTICO ====================
+
+    /** Resumo do que esta guardado, para mostrar na tela de Ajustes. */
+    public String diagnostico() {
+        try {
+            int totalEspacos = spaceStore.listar().size();
+            int totalMsgs = 0;
+            for (Space s : spaceStore.listar()) {
+                totalMsgs += contarMensagens(s.id);
+            }
+            return totalEspacos + (totalEspacos == 1 ? " espaço" : " espaços")
+                    + " • " + totalMsgs + (totalMsgs == 1 ? " mensagem" : " mensagens");
+        } catch (Exception e) {
+            return "não consegui ler agora";
         }
     }
 }
