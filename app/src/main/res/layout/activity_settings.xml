@@ -337,99 +337,267 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:background="@drawable/bg_bubble_mimo"
+            android:background="@drawable/bg_backup_card"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="18dp">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Proteção dos seus dados"
-                android:textColor="@color/texto_claro"
-                android:textSize="15sp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_backup_shield" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:includeFontPadding="false"
+                    android:text="Proteção dos seus dados"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_backup_phone" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="No aparelho agora"
+                        android:textColor="@color/texto_suave"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/txtDadosAtuais"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:includeFontPadding="false"
+                        android:text="—"
+                        android:textColor="@color/texto_claro"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="11dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_backup_archive" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="Cópia de segurança interna"
+                        android:textColor="@color/texto_suave"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/txtBackupInfo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="—"
+                        android:textColor="@color/texto_claro"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnBackupAgora"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="17dp"
+                android:background="@drawable/bg_backup_primary"
+                android:drawableStart="@drawable/ic_backup_sync"
+                android:drawablePadding="10dp"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:stateListAnimator="@null"
+                android:text="Fazer cópia agora"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/txtDadosAtuais"
+            <Button
+                android:id="@+id/btnExportBackup"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="50dp"
                 android:layout_marginTop="10dp"
-                android:lineSpacingExtra="3dp"
-                android:text="Guardado no aparelho agora: —"
-                android:textColor="@color/texto_suave"
-                android:textSize="12sp" />
+                android:background="@drawable/bg_backup_primary"
+                android:drawableStart="@drawable/ic_backup_export"
+                android:drawablePadding="10dp"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:stateListAnimator="@null"
+                android:text="Exportar backup"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/txtBackupInfo"
+            <Button
+                android:id="@+id/btnRestaurar"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:lineSpacingExtra="3dp"
-                android:text="Última cópia de segurança: —"
-                android:textColor="@color/texto_suave"
-                android:textSize="12sp" />
+                android:layout_height="50dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_backup_ghost"
+                android:drawableStart="@drawable/ic_backup_restore"
+                android:drawablePadding="10dp"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:stateListAnimator="@null"
+                android:text="Restaurar o que faltar"
+                android:textAllCaps="false"
+                android:textColor="@color/texto_claro"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:background="@drawable/bg_backup_status"
+                android:orientation="vertical"
+                android:padding="12dp">
 
-                <Button
-                    android:id="@+id/btnBackupAgora"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:background="@drawable/bg_save_pill"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:paddingStart="22dp"
-                    android:paddingTop="0dp"
-                    android:paddingEnd="22dp"
-                    android:paddingBottom="0dp"
-                    android:stateListAnimator="@null"
-                    android:text="Fazer cópia agora"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="Backup em arquivo"
+                    android:textColor="@color/ciano"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtExportStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Ainda não exportado para arquivo"
+                    android:textColor="@color/texto_claro"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/txtExportFolder"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Nenhuma pasta escolhida"
+                    android:textColor="@color/texto_suave"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/txtExportSchedule"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Exportação automática: Desligada"
+                        android:textColor="@color/texto_suave"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/btnProgramBackup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="2dp"
+                        android:stateListAnimator="@null"
+                        android:text="Programar"
+                        android:textAllCaps="false"
+                        android:textColor="@color/ciano"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
+                android:layout_marginTop="13dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnRestaurar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:background="@drawable/bg_save_pill"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:paddingStart="26dp"
-                    android:paddingTop="0dp"
-                    android:paddingEnd="26dp"
-                    android:paddingBottom="0dp"
-                    android:stateListAnimator="@null"
-                    android:text="Restaurar o que faltar"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_backup_lock" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:lineSpacingExtra="3dp"
-                android:text="A cópia fica guardada apenas no seu celular. Nada é enviado para a internet."
-                android:textColor="@color/texto_suave"
-                android:textSize="11sp" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:lineSpacingExtra="2dp"
+                    android:text="O MiMo não envia o backup aos servidores dele. Se você escolher uma pasta na nuvem, o serviço dessa pasta poderá sincronizar o arquivo."
+                    android:textColor="@color/texto_suave"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Botao salvar -->
