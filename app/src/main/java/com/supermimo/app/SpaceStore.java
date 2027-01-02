@@ -19,11 +19,18 @@ import java.util.List;
  *  - O MiMo Hub nao pode ser renomeado nem apagado.
  *  - Os demais espacos podem ser criados, editados e apagados.
  *  - Existe sempre um espaco ativo, usado pela tela de conversa.
+ *
+ * VERSAO BLINDADA — protecoes contra perda de dados:
+ *  1. Se a leitura da lista falhar, NADA e gravado por cima.
+ *  2. Existe uma copia de reserva da lista, restaurada automaticamente.
+ *  3. Uma lista menor so e gravada quando o usuario apagou de proposito.
+ *  4. Gravacoes usam commit(), que grava na hora.
  */
 public class SpaceStore {
 
     private static final String PREFS = "super_mimo_spaces";
     private static final String KEY_LISTA = "espacos";
+    private static final String KEY_RESERVA = "espacos_bak";
     private static final String KEY_ATIVO = "espaco_ativo";
     private static final String KEY_MIGRADO = "migracao_conversa_feita";
 
@@ -52,11 +59,29 @@ public class SpaceStore {
     private final SharedPreferences prefs;
     private List<Space> espacos;
 
+    /** Verdadeiro quando nao conseguimos ler a lista guardada. */
+    private boolean leituraFalhou = false;
+
+    /** Verdadeiro apenas durante uma exclusao pedida pelo usuario. */
+    private boolean exclusaoAutorizada = false;
+
     public static synchronized SpaceStore get(Context context) {
         if (instancia == null) {
             instancia = new SpaceStore(context.getApplicationContext());
         }
         return instancia;
+    }
+
+    /** Forca a releitura da lista. Usado apos restaurar um backup. */
+    public static synchronized void recarregar(Context context) {
+        try {
+            if (instancia != null) {
+                instancia.carregar();
+            } else {
+                get(context);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private SpaceStore(Context context) {
@@ -66,7 +91,7 @@ public class SpaceStore {
 
     // ==================== LEITURA ====================
 
-    /** Lista completa, com o MiMo Hub sempre em primeiro. */
+    /** Lista completa, com the MiMo Hub sempre em primeiro. */
     public synchronized List<Space> listar() {
         garantirHub();
         List<Space> copia = new ArrayList<>(espacos);
@@ -117,7 +142,7 @@ public class SpaceStore {
     /** Identificador do espaco aberto na conversa. */
     public synchronized String idAtivo() {
         String id = prefs.getString(KEY_ATIVO, Space.ID_HUB);
-        if (id == null || id.isEmpty() || buscar(id) == null) {
+        if (id == null || id.isEmpty() || !existe(id)) {
             return Space.ID_HUB;
         }
         return id;
@@ -130,10 +155,23 @@ public class SpaceStore {
 
     /** Define o espaco aberto na conversa. */
     public synchronized void setAtivo(String id) {
-        if (id == null || id.isEmpty() || buscar(id) == null) {
+        if (id == null || id.isEmpty() || !existe(id)) {
             id = Space.ID_HUB;
         }
-        prefs.edit().putString(KEY_ATIVO, id).apply();
+        prefs.edit().putString(KEY_ATIVO, id).commit();
+    }
+
+    /** Verdadeiro quando o identificador pertence a um espaco existente. */
+    private boolean existe(String id) {
+        if (id == null) {
+            return false;
+        }
+        for (Space s : espacos) {
+            if (s != null && id.equals(s.id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ==================== CRIAR, EDITAR E APAGAR ====================
@@ -199,7 +237,10 @@ public class SpaceStore {
             if (id.equals(idAtivo())) {
                 setAtivo(Space.ID_HUB);
             }
+            // BLINDAGEM: aqui a diminuicao da lista foi pedida pelo usuario.
+            exclusaoAutorizada = true;
             salvar();
+            exclusaoAutorizada = false;
         }
 
         return removido;
@@ -235,10 +276,10 @@ public class SpaceStore {
 
     /** Marca que a conversa antiga ja foi movida para o MiMo Hub. */
     public synchronized void marcarConversaAntigaMigrada() {
-        prefs.edit().putBoolean(KEY_MIGRADO, true).apply();
+        prefs.edit().putBoolean(KEY_MIGRADO, true).commit();
     }
 
-    // ==================== INTERNO ====================
+    // ==================== INTERNO (BLINDADO) ====================
 
     private void garantirHub() {
         if (espacos == null) {
@@ -252,7 +293,11 @@ public class SpaceStore {
         }
 
         espacos.add(0, Space.criarHub());
-        salvar();
+
+        // BLINDAGEM: se a leitura falhou, nao gravamos nada por cima.
+        if (!leituraFalhou) {
+            salvar();
+        }
     }
 
     private int maiorOrdem() {
@@ -283,28 +328,76 @@ public class SpaceStore {
         }
     }
 
+    /** Le a lista de espacos. Se falhar, tenta a reserva e nao grava nada. */
     private void carregar() {
         espacos = new ArrayList<>();
+        leituraFalhou = false;
 
         try {
             String json = prefs.getString(KEY_LISTA, "");
+
             if (json != null && !json.isEmpty()) {
-                JSONArray arr = new JSONArray(json);
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject o = arr.optJSONObject(i);
-                    Space s = Space.deJson(o);
-                    if (s != null) {
-                        espacos.add(s);
-                    }
+                List<Space> lidos = lerLista(json);
+
+                if (lidos.isEmpty()) {
+                    // Havia texto guardado, mas nada pode ser lido.
+                    leituraFalhou = true;
+                } else {
+                    espacos.addAll(lidos);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            leituraFalhou = true;
+        }
+
+        if (leituraFalhou) {
+            // Tenta recuperar da copia de reserva.
+            try {
+                String reserva = prefs.getString(KEY_RESERVA, "");
+                List<Space> recuperados = lerLista(reserva);
+                if (!recuperados.isEmpty()) {
+                    espacos.clear();
+                    espacos.addAll(recuperados);
+                    leituraFalhou = false;
+                    salvar();
+                }
+            } catch (Exception ignored) {
+            }
         }
 
         garantirHub();
     }
 
+    /** Converte um texto JSON em lista de espacos. */
+    private List<Space> lerLista(String json) {
+        List<Space> lidos = new ArrayList<>();
+        try {
+            if (json == null || json.isEmpty()) {
+                return lidos;
+            }
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                Space s = Space.deJson(o);
+                if (s != null) {
+                    lidos.add(s);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return lidos;
+    }
+
+    /** Grava a lista de espacos, com todas as protecoes. */
     private void salvar() {
+        // BLINDAGEM 1: nunca grava por cima de algo que nao conseguimos ler.
+        if (leituraFalhou) {
+            return;
+        }
+
         try {
             JSONArray arr = new JSONArray();
             for (Space s : espacos) {
@@ -312,7 +405,22 @@ public class SpaceStore {
                     arr.put(s.paraJson());
                 }
             }
-            prefs.edit().putString(KEY_LISTA, arr.toString()).apply();
+            String novo = arr.toString();
+
+            String atual = prefs.getString(KEY_LISTA, "");
+            int atualQtd = lerLista(atual).size();
+
+            // BLINDAGEM 2: uma lista menor so e gravada se o usuario apagou.
+            if (atualQtd > espacos.size() && !exclusaoAutorizada) {
+                return;
+            }
+
+            // Guarda a versao anterior como reserva.
+            if (atual != null && !atual.isEmpty() && !atual.equals(novo)) {
+                prefs.edit().putString(KEY_RESERVA, atual).commit();
+            }
+
+            prefs.edit().putString(KEY_LISTA, novo).commit();
         } catch (Exception ignored) {
         }
     }
