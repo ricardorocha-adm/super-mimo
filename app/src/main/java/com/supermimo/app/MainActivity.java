@@ -8,7 +8,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -137,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    // ==================== RETORNOS DE PERMISSAO ====================
+    // ==================== PERMISSOES ====================
 
     private void registrarRetornos() {
         seletorArquivos = registerForActivityResult(
@@ -173,26 +172,25 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.cardAgora).setOnClickListener(v -> tocarAgora());
         txtPlace.setOnClickListener(v -> tocarAgora());
 
-        findViewById(R.id.cardPulso).setOnClickListener(v -> tocarCardRadar());
-        btnRadarControl.setOnClickListener(v -> tocarControleRadar());
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> {
-            if (radarAtivo()) abrirTela(HistoryActivity.class);
-            else pedirAtivacaoRadar();
-        });
+        // RADAR: tres acoes diferentes
+        findViewById(R.id.cardPulso).setOnClickListener(v -> resumoRapidoRadar());
+        btnRadarControl.setOnClickListener(v -> controleRadar());
+        findViewById(R.id.btnVerResumo).setOnClickListener(v -> verNotificacoes());
 
-        // AGENDA: so o botao "Ver detalhes" abre a lista de compromissos.
-        // O card em si nao tem acao.
-        findViewById(R.id.cardAgenda).setOnClickListener(null);
-        findViewById(R.id.cardAgenda).setClickable(false);
+        // AGENDA: card sem acao; quem abre a lista e o "Ver detalhes"
+        View cardAgenda = findViewById(R.id.cardAgenda);
+        cardAgenda.setOnClickListener(null);
+        cardAgenda.setClickable(false);
         findViewById(R.id.btnVerDetalhes).setOnClickListener(v -> abrirSuaAgenda());
 
+        // ATALHOS
         findViewById(R.id.chipOrganize).setOnClickListener(v -> abrirSuaAgenda());
         findViewById(R.id.chipApps).setOnClickListener(v -> mostrarAplicativos());
         findViewById(R.id.chipFiles).setOnClickListener(v -> menuArquivos());
         findViewById(R.id.chipAuto).setOnClickListener(v -> menuAutomatico());
     }
 
-    // ==================== SAUDACAO / RELOGIO / IDENTIDADE ====================
+    // ==================== TOPO ====================
 
     private void atualizarSaudacao() {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -338,7 +336,7 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    // ==================== RADAR ====================
+    // ==================== RADAR MIMO ====================
 
     private boolean radarAtivo() {
         try { return NotificationHelper.temPermissao(this); }
@@ -364,35 +362,75 @@ public class MainActivity extends AppCompatActivity {
         else txtPulsoResumo.setText(total + (total == 1 ? " notificação capturada" : " notificações capturadas"));
     }
 
-    private void tocarCardRadar() {
+    /** 1) Toque no cartao: resumo rapido, sem sair da tela. */
+    private void resumoRapidoRadar() {
         if (!radarAtivo()) { pedirAtivacaoRadar(); return; }
         int total = 0;
         try { total = NotificationHelper.contar(this); } catch (Exception ignored) { }
         String msg = total <= 0
                 ? "O Radar está ligado, mas nenhuma notificação foi capturada ainda."
-                : "O Radar capturou " + total + (total == 1 ? " notificação." : " notificações.");
-        caixa("Radar MiMo", msg + "\n\nTudo fica guardado apenas no seu aparelho.",
-                "Ver linha do tempo", () -> abrirTela(HistoryActivity.class));
+                : "O Radar capturou " + total + (total == 1 ? " notificação até agora." : " notificações até agora.");
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Radar MiMo")
+                .mensagem(msg + "\n\nTudo fica guardado apenas no seu aparelho.")
+                .positivo("Ver notificações", () -> abrirTela(RadarActivity.class))
+                .negativo("Fechar", null)
+                .exibir();
     }
 
-    private void tocarControleRadar() {
+    /** 2) Botao +: controle do Radar. */
+    private void controleRadar() {
         if (!radarAtivo()) { pedirAtivacaoRadar(); return; }
-        String[] itens = {"Ver resumo na linha do tempo", "Configurar notificações do Radar"};
-        caixaLista("Controle do Radar MiMo", "O Radar está ligado e acompanhando suas notificações.", itens, which -> {
-            if (which == 0) abrirTela(HistoryActivity.class);
-            else if (!iniciar(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
-                aviso("Não consegui abrir as configurações de notificações.");
-        });
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Controle do Radar MiMo")
+                .mensagem("O Radar está ligado e acompanhando suas notificações.")
+                .lista(new String[]{
+                        "Ver notificações capturadas",
+                        "Configurar acesso às notificações",
+                        "Como o Radar funciona"
+                }, posicao -> {
+                    if (posicao == 0) {
+                        abrirTela(RadarActivity.class);
+                    } else if (posicao == 1) {
+                        if (!iniciar(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
+                            aviso("Não consegui abrir as configurações de notificações.");
+                    } else {
+                        DialogHelper.mostrar(this)
+                                .icone(R.drawable.ic_radar)
+                                .titulo("Como o Radar funciona")
+                                .mensagem("O Radar lê as notificações que chegam no celular e guarda um resumo.\n\n"
+                                        + "Códigos de verificação e senhas aparecem escondidos. "
+                                        + "Tudo fica guardado apenas no seu aparelho.")
+                                .positivo("Entendi", null)
+                                .exibir();
+                    }
+                })
+                .negativo("Fechar", null)
+                .exibir();
+    }
+
+    /** 3) "Ver resumo": abre a tela com as notificacoes capturadas. */
+    private void verNotificacoes() {
+        if (!radarAtivo()) { pedirAtivacaoRadar(); return; }
+        abrirTela(RadarActivity.class);
     }
 
     private void pedirAtivacaoRadar() {
-        caixa("Ativar o Radar MiMo",
-                "O Radar MiMo lê as notificações que chegam no seu celular e guarda um resumo delas.\n\n"
-                        + "Códigos de verificação e senhas aparecem escondidos. Tudo fica guardado no aparelho.",
-                "Abrir configurações", () -> {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Ativar o Radar MiMo")
+                .mensagem("O Radar MiMo lê as notificações que chegam no seu celular e guarda um resumo delas.\n\n"
+                        + "Códigos de verificação e senhas aparecem escondidos. "
+                        + "Tudo fica guardado apenas no seu aparelho.")
+                .positivo("Abrir configurações", () -> {
                     if (!iniciar(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
                         aviso("Não consegui abrir as configurações de notificações.");
-                });
+                })
+                .negativo("Agora não", null)
+                .exibir();
     }
 
     // ==================== AGENDA ====================
@@ -443,13 +481,11 @@ public class MainActivity extends AppCompatActivity {
         try {
             AgendaHelper.SemanaResultado r =
                     AgendaHelper.buscarProximosDias(this, AgendaHelper.DIAS_DA_CAIXA);
-
             if (r.semPermissao) {
                 abrirAgendaAoPermitir = true;
                 permissaoAgenda.launch(Manifest.permission.READ_CALENDAR);
                 return;
             }
-
             AgendaDialogHelper.mostrar(this, r.eventos,
                     (evento, descricaoCompleta) -> abrirChat(
                             "Prepare meu compromisso: " + evento.titulo + " — " + descricaoCompleta
@@ -520,7 +556,14 @@ public class MainActivity extends AppCompatActivity {
             ScrollView scroll = raiz.findViewById(R.id.appsDialogScroll);
             TextView fechar = raiz.findViewById(R.id.btnAppsFechar);
 
-            Dialog d = novoDialogo(raiz);
+            Dialog d = new Dialog(this);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            d.setContentView(raiz);
+            d.setCancelable(true);
+            d.setCanceledOnTouchOutside(false);
+            Window w = d.getWindow();
+            if (w != null) w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+
             int n = 0;
             for (ResolveInfo info : lista) {
                 if (info.activityInfo == null) continue;
@@ -529,11 +572,11 @@ public class MainActivity extends AppCompatActivity {
                 if (getPackageName().equals(pacote)) continue;
 
                 View linha = getLayoutInflater().inflate(R.layout.dialog_app_item, null);
-                ImageView ic = linha.findViewById(R.id.imgAppIcon);
-                TextView nm = linha.findViewById(R.id.txtAppNome);
-                try { ic.setImageDrawable(pm.getApplicationIcon(pacote)); }
-                catch (Exception e) { ic.setImageResource(R.drawable.ic_apps); }
-                nm.setText(rotulo(info, pm));
+                ImageView icone = linha.findViewById(R.id.imgAppIcon);
+                TextView nome = linha.findViewById(R.id.txtAppNome);
+                try { icone.setImageDrawable(pm.getApplicationIcon(pacote)); }
+                catch (Exception e) { icone.setImageResource(R.drawable.ic_apps); }
+                nome.setText(rotulo(info, pm));
                 linha.setOnClickListener(v -> {
                     d.dismiss();
                     Intent i = new Intent(Intent.ACTION_MAIN);
@@ -544,10 +587,23 @@ public class MainActivity extends AppCompatActivity {
                 corpo.addView(linha);
                 n++;
             }
-            if (n == 0) textoSimples(corpo, "Não encontrei aplicativos para abrir.");
+            if (n == 0) {
+                TextView vazio = new TextView(this);
+                vazio.setText("Não encontrei aplicativos para abrir.");
+                vazio.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+                vazio.setPadding(dp(4), dp(12), dp(4), dp(12));
+                corpo.addView(vazio);
+            }
             fechar.setOnClickListener(v -> d.dismiss());
             d.show();
-            ajustarScroll(scroll, 420);
+            scroll.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (scroll.getHeight() > dp(420)) {
+                    ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+                    lp.height = dp(420);
+                    scroll.setLayoutParams(lp);
+                }
+            });
         } catch (Exception e) {
             aviso("Não consegui listar os aplicativos agora.");
         }
@@ -561,23 +617,39 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void menuArquivos() {
-        caixaLista("Arquivos", "O que você quer fazer?",
-                new String[]{"Abrir um arquivo do celular", "Exportar ou programar backup", "Ver conversas guardadas"},
-                which -> {
-                    if (which == 0) seletorArquivos.launch(new String[]{"*/*"});
-                    else if (which == 1) painelExportacao.abrirMenuExportacao();
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_folder)
+                .titulo("Arquivos")
+                .mensagem("O que você quer fazer?")
+                .lista(new String[]{
+                        "Abrir um arquivo do celular",
+                        "Exportar ou programar backup",
+                        "Ver conversas guardadas"
+                }, posicao -> {
+                    if (posicao == 0) seletorArquivos.launch(new String[]{"*/*"});
+                    else if (posicao == 1) painelExportacao.abrirMenuExportacao();
                     else abrirTela(HistoryActivity.class);
-                });
+                })
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     private void menuAutomatico() {
-        caixaLista("Automático", "O que o MiMo pode fazer sozinho por você?",
-                new String[]{"Programar backup automático", "Configurar o Radar MiMo", "Organizar meu dia com o MiMo"},
-                which -> {
-                    if (which == 0) painelExportacao.abrirMenuProgramacao();
-                    else if (which == 1) tocarControleRadar();
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_bolt)
+                .titulo("Automático")
+                .mensagem("O que o MiMo pode fazer sozinho por você?")
+                .lista(new String[]{
+                        "Programar backup automático",
+                        "Configurar o Radar MiMo",
+                        "Organizar meu dia com o MiMo"
+                }, posicao -> {
+                    if (posicao == 0) painelExportacao.abrirMenuProgramacao();
+                    else if (posicao == 1) controleRadar();
                     else abrirChat("Me ajude a organizar meu dia e criar uma rotina prática, Ricardo.");
-                });
+                })
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     private void abrirArquivo(Uri uri) {
@@ -592,141 +664,6 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             aviso("Não consegui abrir o arquivo selecionado.");
         }
-    }
-
-    // ==================== CAIXAS NO VISUAL DO APP ====================
-
-    private interface Acao { void executar(); }
-    private interface Escolha { void escolher(int qual); }
-
-    private void caixa(String titulo, String mensagem, String rotuloPositivo, Acao positivo) {
-        LinearLayout raiz = baseCaixa(titulo, mensagem);
-        LinearLayout rodape = new LinearLayout(this);
-        rodape.setOrientation(LinearLayout.HORIZONTAL);
-        rodape.setGravity(android.view.Gravity.END);
-        TextView fechar = botao("Fechar", false);
-        TextView ok = botao(rotuloPositivo, true);
-        rodape.addView(fechar);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
-        lp.leftMargin = dp(10);
-        rodape.addView(ok, lp);
-        raiz.addView(rodape);
-
-        Dialog d = novoDialogo(raiz);
-        fechar.setOnClickListener(v -> d.dismiss());
-        ok.setOnClickListener(v -> { d.dismiss(); if (positivo != null) positivo.executar(); });
-        d.show();
-    }
-
-    private void caixaLista(String titulo, String mensagem, String[] itens, Escolha escolha) {
-        LinearLayout raiz = baseCaixa(titulo, mensagem);
-        Dialog d = novoDialogo(raiz);
-        for (int i = 0; i < itens.length; i++) {
-            final int qual = i;
-            TextView linha = new TextView(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(8);
-            linha.setLayoutParams(lp);
-            linha.setText(itens[i]);
-            linha.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
-            linha.setTextSize(14);
-            linha.setBackgroundResource(R.drawable.bg_agenda_item);
-            linha.setPadding(dp(14), dp(13), dp(14), dp(13));
-            linha.setOnClickListener(v -> { d.dismiss(); escolha.escolher(qual); });
-            raiz.addView(linha);
-        }
-        LinearLayout rodape = new LinearLayout(this);
-        rodape.setGravity(android.view.Gravity.END);
-        LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpr.topMargin = dp(14);
-        rodape.setLayoutParams(lpr);
-        TextView fechar = botao("Fechar", false);
-        rodape.addView(fechar);
-        raiz.addView(rodape);
-        fechar.setOnClickListener(v -> d.dismiss());
-        d.show();
-    }
-
-    private LinearLayout baseCaixa(String titulo, String mensagem) {
-        LinearLayout raiz = new LinearLayout(this);
-        raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setBackgroundResource(R.drawable.bg_dialog_panel);
-        raiz.setPadding(dp(18), dp(18), dp(18), dp(18));
-
-        TextView t = new TextView(this);
-        t.setText(titulo);
-        t.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
-        t.setTextSize(19);
-        t.setTypeface(t.getTypeface(), Typeface.BOLD);
-        raiz.addView(t);
-
-        if (mensagem != null && !mensagem.isEmpty()) {
-            TextView m = new TextView(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(8);
-            m.setLayoutParams(lp);
-            m.setText(mensagem);
-            m.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
-            m.setTextSize(13);
-            m.setLineSpacing(dp(2), 1f);
-            raiz.addView(m);
-        }
-        return raiz;
-    }
-
-    private TextView botao(String texto, boolean cheio) {
-        TextView b = new TextView(this);
-        b.setText(texto);
-        b.setGravity(android.view.Gravity.CENTER);
-        b.setTextSize(14);
-        if (cheio) {
-            b.setTypeface(b.getTypeface(), Typeface.BOLD);
-            b.setTextColor(Color.parseColor("#052430"));
-            b.setBackgroundResource(R.drawable.bg_pill_cyan_filled);
-        } else {
-            b.setTextColor(ContextCompat.getColor(this, R.color.ciano));
-            b.setBackgroundResource(R.drawable.bg_pill_cyan_ghost);
-        }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
-        b.setLayoutParams(lp);
-        b.setPadding(dp(24), 0, dp(24), 0);
-        return b;
-    }
-
-    private void textoSimples(LinearLayout onde, String texto) {
-        TextView v = new TextView(this);
-        v.setText(texto);
-        v.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
-        v.setTextSize(14);
-        v.setPadding(dp(4), dp(12), dp(4), dp(12));
-        onde.addView(v);
-    }
-
-    private Dialog novoDialogo(View conteudo) {
-        Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        d.setContentView(conteudo);
-        d.setCancelable(true);
-        d.setCanceledOnTouchOutside(false);
-        Window w = d.getWindow();
-        if (w != null) w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        return d;
-    }
-
-    private void ajustarScroll(ScrollView s, int maxDp) {
-        s.post(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (s.getHeight() > dp(maxDp)) {
-                ViewGroup.LayoutParams lp = s.getLayoutParams();
-                lp.height = dp(maxDp);
-                s.setLayoutParams(lp);
-            }
-        });
     }
 
     // ==================== MENU INFERIOR ====================
