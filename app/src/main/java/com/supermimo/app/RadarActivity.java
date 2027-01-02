@@ -1,17 +1,14 @@
 package com.supermimo.app;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -57,9 +54,9 @@ public class RadarActivity extends AppCompatActivity {
         LinearLayout raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
         raiz.setBackgroundColor(ContextCompat.getColor(this, R.color.bg_dark));
+        raiz.setFitsSystemWindows(true);
         raiz.setPadding(dp(18), dp(18), dp(18), dp(18));
 
-        // Cabecalho
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -91,7 +88,6 @@ public class RadarActivity extends AppCompatActivity {
         topo.addView(titulos);
         raiz.addView(topo);
 
-        // Lista rolavel
         ScrollView scroll = new ScrollView(this);
         LinearLayout.LayoutParams lps = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -106,8 +102,6 @@ public class RadarActivity extends AppCompatActivity {
         raiz.addView(scroll);
         setContentView(raiz);
     }
-
-    // ==================== CONTEUDO ====================
 
     private void carregar() {
         corpo.removeAllViews();
@@ -187,12 +181,12 @@ public class RadarActivity extends AppCompatActivity {
         nomeApp.setTextColor(ContextCompat.getColor(this, R.color.ciano));
         nomeApp.setTextSize(12);
         nomeApp.setTypeface(nomeApp.getTypeface(), Typeface.BOLD);
-        LinearLayout.LayoutParams lpn = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        linha.addView(nomeApp, lpn);
+        linha.addView(nomeApp, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView hora = new TextView(this);
-        hora.setText(quando > 0 ? new SimpleDateFormat("dd/MM HH:mm", PT_BR).format(new Date(quando)) : "");
+        hora.setText(quando > 0
+                ? new SimpleDateFormat("dd/MM HH:mm", PT_BR).format(new Date(quando)) : "");
         hora.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
         hora.setTextSize(11);
         linha.addView(hora);
@@ -288,8 +282,6 @@ public class RadarActivity extends AppCompatActivity {
         rodape.setLineSpacing(dp(2), 1f);
         corpo.addView(rodape);
     }
-
-    // ==================== LEITURA SEGURA (REFLEXAO) ====================
 
     private List<?> obterItens() {
         try {
