@@ -18,11 +18,9 @@ import java.io.FileOutputStream;
 import java.util.Locale;
 
 /**
- * Ajustes do Super MiMo: chaves de API, vozes, perfil, memorias e protecao de dados.
- *
- * VERSAO BLINDADA — o botao Salvar nunca apaga um campo que ja tem conteudo.
- * Existe tambem uma area de protecao, com a data da copia de seguranca
- * e um botao para restaurar.
+ * Ajustes do Super MiMo.
+ * Protecao de dados no modelo aprovado pelo Ricardo:
+ * tres linhas de informacao, tres botoes e o rodape de privacidade.
  */
 public class SettingsActivity extends AppCompatActivity {
 
@@ -37,7 +35,7 @@ public class SettingsActivity extends AppCompatActivity {
     private CheckBox checkGoogleMale;
     private TextView txtStatus;
 
-    private TextView txtBackupInfo, txtDadosAtuais;
+    private TextView txtBackupInfo, txtDadosAtuais, txtBackupSalvo;
     private BackupExportHelper.Painel painelExportacao;
 
     private MediaPlayer mediaPlayer;
@@ -63,6 +61,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         txtBackupInfo = findViewById(R.id.txtBackupInfo);
         txtDadosAtuais = findViewById(R.id.txtDadosAtuais);
+        txtBackupSalvo = findViewById(R.id.txtBackupSalvo);
 
         Button btnSave = findViewById(R.id.btnSave);
         Button btnTestVoice = findViewById(R.id.btnTestVoice);
@@ -89,6 +88,7 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        atualizarAreaDeProtecao();
         if (painelExportacao != null) {
             painelExportacao.atualizar();
         }
@@ -101,7 +101,6 @@ public class SettingsActivity extends AppCompatActivity {
         edtMemory.setText(store.getMemory());
 
         String modo = store.getVoiceMode();
-
         if ("google".equals(modo)) {
             radioVoice.check(R.id.radioVoiceGoogle);
         } else if ("mimo".equals(modo)) {
@@ -159,48 +158,56 @@ public class SettingsActivity extends AppCompatActivity {
 
     // ==================== AREA DE PROTECAO ====================
 
-    /** Atualiza os textos da area de protecao de dados. */
     private void atualizarAreaDeProtecao() {
         try {
-            if (txtBackupInfo != null) {
-                if (BackupHelper.temBackup(this)) {
-                    int msgs = BackupHelper.mensagensNoBackup(this);
-                    int espacos = BackupHelper.espacosNoBackup(this);
-                    txtBackupInfo.setText("Última cópia de segurança: "
-                            + BackupHelper.dataDoBackup(this)
-                            + "\nNa cópia: " + espacos
-                            + (espacos == 1 ? " espaço" : " espaços")
-                            + " e " + msgs
-                            + (msgs == 1 ? " mensagem" : " mensagens") + ".");
-                } else {
-                    txtBackupInfo.setText("Ainda não há cópia de segurança guardada.");
-                }
-            }
+            boolean temCopia = BackupHelper.temBackup(this);
 
             if (txtDadosAtuais != null) {
-                txtDadosAtuais.setText("Guardado no aparelho agora: " + store.diagnostico());
+                txtDadosAtuais.setText(store.diagnostico());
+            }
+            if (txtBackupInfo != null) {
+                txtBackupInfo.setText(temCopia
+                        ? BackupHelper.dataDoBackup(this)
+                        : "ainda não há cópia");
+            }
+            if (txtBackupSalvo != null) {
+                if (temCopia) {
+                    int espacos = BackupHelper.espacosNoBackup(this);
+                    int msgs = BackupHelper.mensagensNoBackup(this);
+                    txtBackupSalvo.setText(espacos + (espacos == 1 ? " espaço" : " espaços")
+                            + " • " + msgs + (msgs == 1 ? " mensagem" : " mensagens"));
+                } else {
+                    txtBackupSalvo.setText("—");
+                }
             }
         } catch (Exception ignored) {
         }
     }
 
-    /** Faz uma copia de seguranca agora, a pedido do usuario. */
     private void fazerBackupAgora() {
         BackupHelper.fazerBackup(this);
         atualizarAreaDeProtecao();
-        mostrarStatus("Cópia de segurança atualizada.");
-        Toast.makeText(this, "Cópia de segurança atualizada", Toast.LENGTH_SHORT).show();
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_backup_shield)
+                .titulo("Cópia de segurança atualizada")
+                .mensagem("Seus dados de agora foram guardados dentro do app.")
+                .positivo("Entendi", null)
+                .exibir();
     }
 
-    /** Confirma e restaura o que estiver na copia de seguranca. */
     private void confirmarRestauracao() {
         if (!BackupHelper.temBackup(this)) {
-            mostrarStatus("Ainda não há cópia de segurança para restaurar.");
+            DialogHelper.mostrar(this)
+                    .icone(R.drawable.ic_backup_shield)
+                    .titulo("Ainda não há cópia")
+                    .mensagem("Toque em \"Fazer cópia agora\" para criar a primeira cópia de segurança.")
+                    .positivo("Entendi", null)
+                    .exibir();
             return;
         }
 
         DialogHelper.mostrar(this)
-                .icone(R.drawable.ic_settings)
+                .icone(R.drawable.ic_backup_restore)
                 .titulo("Restaurar cópia de segurança")
                 .mensagem("Vou trazer de volta o que estiver faltando, usando a cópia de "
                         + BackupHelper.dataDoBackup(this) + ".\n\n"
@@ -211,15 +218,20 @@ public class SettingsActivity extends AppCompatActivity {
                     SpaceStore.recarregar(this);
                     carregarValores();
                     atualizarAreaDeProtecao();
-                    mostrarStatus(ok
-                            ? "Pronto. O que estava faltando foi restaurado."
-                            : "Não consegui restaurar agora.");
+                    DialogHelper.mostrar(this)
+                            .icone(R.drawable.ic_backup_shield)
+                            .titulo(ok ? "Tudo certo" : "Não consegui restaurar agora")
+                            .mensagem(ok
+                                    ? "O que estava faltando foi restaurado."
+                                    : "Tente novamente em alguns segundos.")
+                            .positivo("Entendi", null)
+                            .exibir();
                 })
                 .negativo("Cancelar", null)
                 .exibir();
     }
 
-    // ==================== SALVAR (BLINDADO) ====================
+    // ==================== SALVAR ====================
 
     private void salvarAjustes() {
         String key = edtApiKey.getText().toString().trim();
@@ -233,7 +245,6 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
 
-        // BLINDAGEM: avisa antes de apagar um campo que ja tem conteudo.
         boolean apagandoPerfil = profile.isEmpty() && !store.getProfile().isEmpty();
         boolean apagandoMemorias = memory.isEmpty() && !store.getMemory().isEmpty();
         boolean apagandoGoogle = googleKey.isEmpty() && !store.getGoogleCloudKey().isEmpty();
@@ -246,7 +257,6 @@ public class SettingsActivity extends AppCompatActivity {
         gravarTudo(key, googleKey, profile, memory, false);
     }
 
-    /** Pergunta antes de apagar algum campo que ja tinha conteudo. */
     private void confirmarApagarCampos(boolean apagarPerfil,
                                        boolean apagarMemorias,
                                        boolean apagarGoogle) {
@@ -280,26 +290,19 @@ public class SettingsActivity extends AppCompatActivity {
                 .exibir();
     }
 
-    /** Grava todos os ajustes. */
     private void gravarTudo(String key, String googleKey, String profile,
                             String memory, boolean permitirApagar) {
 
         store.setApiKey(key);
 
         if (permitirApagar || !googleKey.isEmpty()) {
-            if (permitirApagar && googleKey.isEmpty()) {
-                // Apagar a chave do Google Cloud so acontece com autorizacao.
-                store.setGoogleCloudKey("");
-            } else {
-                store.setGoogleCloudKey(googleKey);
-            }
+            store.setGoogleCloudKey(googleKey);
         }
 
         store.setProfile(profile, permitirApagar);
         store.setMemory(memory, permitirApagar);
 
         int selecionado = radioVoice.getCheckedRadioButtonId();
-
         if (selecionado == R.id.radioVoiceGoogle) {
             store.setVoiceMode("google");
         } else if (selecionado == R.id.radioVoiceMimo) {
@@ -309,7 +312,6 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         int googleVoice = radioGcloudVoice.getCheckedRadioButtonId();
-
         if (googleVoice == R.id.radioGcloudWavenetB) {
             store.setGoogleCloudVoice("pt-BR-Wavenet-B");
         } else {
@@ -317,7 +319,6 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         int voiceId = radioVoiceId.getCheckedRadioButtonId();
-
         if (voiceId == R.id.radioVoiceDean) {
             store.setVoiceId("Dean");
         } else {
@@ -340,7 +341,6 @@ public class SettingsActivity extends AppCompatActivity {
         String limpa = frase.replaceAll("[*_#`]", "");
 
         int selecionado = radioVoice.getCheckedRadioButtonId();
-
         if (selecionado == R.id.radioVoiceGcloud) {
             testarGoogleCloud(limpa);
         } else if (selecionado == R.id.radioVoiceMimo) {
@@ -352,63 +352,51 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void testarGoogleCloud(String texto) {
         String key = edtGoogleCloudKey.getText().toString().trim();
-
         if (key.isEmpty()) {
             mostrarStatus("Cole a chave do Google Cloud no campo acima primeiro.");
             return;
         }
-
         String voz = radioGcloudVoice.getCheckedRadioButtonId() == R.id.radioGcloudWavenetB
-                ? "pt-BR-Wavenet-B"
-                : "pt-BR-Neural2-B";
-
+                ? "pt-BR-Wavenet-B" : "pt-BR-Neural2-B";
         mostrarStatus("Testando a voz masculina natural (" + voz + ")…");
-
-        new GoogleCloudVoiceApi().synthesize(
-                key, texto, voz, new GoogleCloudVoiceApi.VoiceListener() {
-                    @Override
-                    public void onSuccess(byte[] audioBytes) {
-                        runOnUiThread(() -> {
-                            playAudioBytes(audioBytes, "mp3");
-                            mostrarStatus("Voz masculina natural funcionando (" + voz + ").");
-                        });
-                    }
-
-                    @Override
-                    public void onError(String error) {
-                        runOnUiThread(() -> mostrarStatus(error));
-                    }
+        new GoogleCloudVoiceApi().synthesize(key, texto, voz, new GoogleCloudVoiceApi.VoiceListener() {
+            @Override
+            public void onSuccess(byte[] audioBytes) {
+                runOnUiThread(() -> {
+                    playAudioBytes(audioBytes, "mp3");
+                    mostrarStatus("Voz masculina natural funcionando (" + voz + ").");
                 });
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> mostrarStatus(error));
+            }
+        });
     }
 
     private void testarVozMimo(String texto) {
         String key = edtApiKey.getText().toString().trim();
-
         if (key.isEmpty()) {
             mostrarStatus("Cole a chave da API MiMo no campo acima primeiro.");
             return;
         }
-
-        String voz = radioVoiceId.getCheckedRadioButtonId() == R.id.radioVoiceDean
-                ? "Dean" : "Milo";
-
+        String voz = radioVoiceId.getCheckedRadioButtonId() == R.id.radioVoiceDean ? "Dean" : "Milo";
         mostrarStatus("Testando a voz do MiMo (" + voz + ")…");
-
-        new MiMoVoiceApi().synthesize(
-                key, texto, voz, new MiMoVoiceApi.VoiceListener() {
-                    @Override
-                    public void onSuccess(byte[] audioBytes) {
-                        runOnUiThread(() -> {
-                            playAudioBytes(audioBytes, "wav");
-                            mostrarStatus("Voz do MiMo funcionando (" + voz + ").");
-                        });
-                    }
-
-                    @Override
-                    public void onError(String error) {
-                        runOnUiThread(() -> mostrarStatus(error));
-                    }
+        new MiMoVoiceApi().synthesize(key, texto, voz, new MiMoVoiceApi.VoiceListener() {
+            @Override
+            public void onSuccess(byte[] audioBytes) {
+                runOnUiThread(() -> {
+                    playAudioBytes(audioBytes, "wav");
+                    mostrarStatus("Voz do MiMo funcionando (" + voz + ").");
                 });
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> mostrarStatus(error));
+            }
+        });
     }
 
     private void testarVozLocal(String frase) {
@@ -416,11 +404,9 @@ public class SettingsActivity extends AppCompatActivity {
             mostrarStatus("Voz local do Google não disponível neste aparelho.");
             return;
         }
-
         tts.setPitch(checkGoogleMale.isChecked() ? 0.85f : 1.0f);
         tts.setSpeechRate(1.0f);
         tts.speak(frase, TextToSpeech.QUEUE_FLUSH, null, "teste_voz");
-
         mostrarStatus("Voz local do Google funcionando"
                 + (checkGoogleMale.isChecked() ? " (tom mais grave)." : "."));
     }
@@ -434,12 +420,10 @@ public class SettingsActivity extends AppCompatActivity {
                 mediaPlayer.release();
                 mediaPlayer = null;
             }
-
             File arquivo = new File(getCacheDir(), "teste_voz." + extensao);
             FileOutputStream stream = new FileOutputStream(arquivo);
             stream.write(audioBytes);
             stream.close();
-
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setDataSource(arquivo.getAbsolutePath());
             mediaPlayer.prepare();
@@ -454,16 +438,13 @@ public class SettingsActivity extends AppCompatActivity {
         if (painelExportacao != null) {
             painelExportacao.fechar();
         }
-
         if (mediaPlayer != null) {
             mediaPlayer.release();
             mediaPlayer = null;
         }
-
         if (tts != null) {
             tts.shutdown();
         }
-
         super.onDestroy();
     }
 }
