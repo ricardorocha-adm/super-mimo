@@ -58,7 +58,6 @@ public class ExportarActivity extends AppCompatActivity {
         raiz.setFitsSystemWindows(true);
         raiz.setPadding(dp(18), dp(18), dp(18), dp(18));
 
-        // Cabecalho
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -101,7 +100,6 @@ public class ExportarActivity extends AppCompatActivity {
         corpo.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(corpo);
 
-        // Cartao de estado
         LinearLayout estado = new LinearLayout(this);
         estado.setOrientation(LinearLayout.VERTICAL);
         estado.setBackgroundResource(R.drawable.bg_dialog_panel);
@@ -124,7 +122,6 @@ public class ExportarActivity extends AppCompatActivity {
 
         corpo.addView(estado);
 
-        // Botoes grandes
         corpo.addView(botao("Exportar agora", true, () -> painel.abrirMenuExportacao()));
 
         TextView espaco = new TextView(this);
@@ -133,7 +130,6 @@ public class ExportarActivity extends AppCompatActivity {
 
         corpo.addView(botao("Programar exportação", false, () -> painel.abrirMenuProgramacao()));
 
-        // Explicacao
         TextView ajuda = new TextView(this);
         LinearLayout.LayoutParams lpa = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
