@@ -60,7 +60,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean climaCarregando = false;
     private int climaGeracao = 0;
     private boolean abrirAgendaAoPermitir = false;
-    private AgendaHelper.Evento eventoDestaque;
 
     private ActivityResultLauncher<String[]> seletorArquivos;
     private ActivityResultLauncher<String[]> permissaoLocalizacao;
@@ -181,7 +180,10 @@ public class MainActivity extends AppCompatActivity {
             else pedirAtivacaoRadar();
         });
 
-        findViewById(R.id.cardAgenda).setOnClickListener(v -> abrirSuaAgenda());
+        // AGENDA: so o botao "Ver detalhes" abre a lista de compromissos.
+        // O card em si nao tem acao.
+        findViewById(R.id.cardAgenda).setOnClickListener(null);
+        findViewById(R.id.cardAgenda).setClickable(false);
         findViewById(R.id.btnVerDetalhes).setOnClickListener(v -> abrirSuaAgenda());
 
         findViewById(R.id.chipOrganize).setOnClickListener(v -> abrirSuaAgenda());
@@ -224,7 +226,7 @@ public class MainActivity extends AppCompatActivity {
         viewProfileBadge.setVisibility(chave ? View.GONE : View.VISIBLE);
     }
 
-    // ==================== AGORA (MANTIDO) ====================
+    // ==================== AGORA ====================
 
     private boolean temLocalizacao() {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -393,12 +395,11 @@ public class MainActivity extends AppCompatActivity {
                 });
     }
 
-    // ==================== AGENDA (CODIGO APROVADO DO PROJETO) ====================
+    // ==================== AGENDA ====================
 
     private void atualizarAgenda() {
         if (!AgendaHelper.temPermissao(this)) {
-            eventoDestaque = null;
-            txtAgendaResumo.setText("Toque para autorizar a leitura do calendário.");
+            txtAgendaResumo.setText("Toque em Ver detalhes e autorize a leitura do calendário.");
             txtEventoTitulo.setText("Compromissos do calendário");
             ocultarProgresso();
             return;
@@ -406,38 +407,33 @@ public class MainActivity extends AppCompatActivity {
         try {
             AgendaHelper.ProximoResultado r = AgendaHelper.buscarProximoCompromisso(this);
             if (r.semPermissao) {
-                txtAgendaResumo.setText("Toque para autorizar a leitura do calendário.");
+                txtAgendaResumo.setText("Toque em Ver detalhes e autorize a leitura do calendário.");
                 txtEventoTitulo.setText("Compromissos do calendário");
                 ocultarProgresso();
                 return;
             }
             if (!txt(r.erro).isEmpty()) {
-                eventoDestaque = null;
                 txtAgendaResumo.setText("Não consegui ler seu calendário agora.");
-                txtEventoTitulo.setText("Toque para tentar novamente");
+                txtEventoTitulo.setText("Toque em Ver detalhes para tentar de novo");
                 ocultarProgresso();
                 return;
             }
-            eventoDestaque = r.evento;
             if (r.evento == null) {
                 txtAgendaResumo.setText("Nada pela frente nos próximos dias.");
                 txtEventoTitulo.setText("Sua agenda está livre");
                 ocultarProgresso();
             } else {
-                String quando = quando(r.evento);
-                txtAgendaResumo.setText("Próximo compromisso • " + quando);
+                txtAgendaResumo.setText("Próximo compromisso • " + quando(r.evento));
                 txtEventoTitulo.setText(r.evento.titulo);
                 mostrarProgresso(r.evento);
             }
         } catch (Exception e) {
-            eventoDestaque = null;
             txtAgendaResumo.setText("Não consegui ler seu calendário agora.");
-            txtEventoTitulo.setText("Toque para tentar novamente");
+            txtEventoTitulo.setText("Toque em Ver detalhes para tentar de novo");
             ocultarProgresso();
         }
     }
 
-    /** Abre a caixa "Sua agenda" usando o helper aprovado do projeto. */
     private void abrirSuaAgenda() {
         if (!AgendaHelper.temPermissao(this)) {
             abrirAgendaAoPermitir = true;
