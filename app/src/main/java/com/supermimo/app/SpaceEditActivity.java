@@ -1,7 +1,9 @@
 package com.supermimo.app;
 
+import android.graphics.Color;
 import android.os.Bundle;
-import android.view.LayoutInflater;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.GridLayout;
@@ -17,6 +19,10 @@ import androidx.appcompat.app.AppCompatActivity;
  * Aqui o usuario escolhe o icone, escreve o nome e, se quiser, uma descricao.
  * A mesma tela serve para criar um espaco novo e para editar um que ja existe.
  * O MiMo Hub nunca chega aqui: ele e fixo.
+ *
+ * Versao corrigida: os quadradinhos de icone sao criados direto no codigo,
+ * sem depender de nenhum arquivo de layout separado. Assim o erro de
+ * conversao entre LinearLayout e TextView nao acontece mais.
  */
 public class SpaceEditActivity extends AppCompatActivity {
 
@@ -49,7 +55,9 @@ public class SpaceEditActivity extends AppCompatActivity {
         btnDelete = findViewById(R.id.btnDeleteSpace);
 
         ImageView btnBack = findViewById(R.id.btnBackEditSpace);
-        btnBack.setOnClickListener(v -> finish());
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
 
         spaceId = getIntent().getStringExtra(EXTRA_SPACE_ID);
 
@@ -91,6 +99,10 @@ public class SpaceEditActivity extends AppCompatActivity {
 
     // ==================== GRADE DE ICONES ====================
 
+    /**
+     * Monta a grade de icones criando cada quadradinho aqui mesmo.
+     * Nao usa nenhum arquivo de layout externo.
+     */
     private void montarGradeDeIcones() {
         if (gridIcons == null) {
             return;
@@ -98,28 +110,40 @@ public class SpaceEditActivity extends AppCompatActivity {
 
         gridIcons.removeAllViews();
 
-        final float d = getResources().getDisplayMetrics().density;
-        int tamanho = (int) (42 * d);
-        int margem = (int) (5 * d);
+        int colunas = 6;
+        gridIcons.setColumnCount(colunas);
+        gridIcons.setRowCount(GridLayout.UNDEFINED);
+
+        int altura = dp(46);
+        int margem = dp(5);
 
         for (int i = 0; i < SpaceStore.ICONES.length; i++) {
             final String emoji = SpaceStore.ICONES[i];
+            final boolean escolhido = emoji.equals(iconeEscolhido);
 
-            TextView botao = (TextView) LayoutInflater.from(this)
-                    .inflate(R.layout.item_space_icon, gridIcons, false);
-
+            TextView botao = new TextView(this);
             botao.setText(emoji);
+            botao.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            botao.setGravity(Gravity.CENTER);
+            botao.setIncludeFontPadding(false);
+
+            if (escolhido) {
+                botao.setBackgroundResource(R.drawable.bg_space_icon_pick);
+                botao.setAlpha(1.0f);
+            } else {
+                botao.setBackgroundResource(R.drawable.bg_space_icon);
+                botao.setAlpha(0.9f);
+            }
+
+            botao.setClickable(true);
+            botao.setFocusable(true);
 
             GridLayout.LayoutParams p = new GridLayout.LayoutParams();
             p.width = 0;
-            p.height = tamanho;
+            p.height = altura;
             p.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
             p.setMargins(margem, margem, margem, margem);
             botao.setLayoutParams(p);
-
-            botao.setBackgroundResource(emoji.equals(iconeEscolhido)
-                    ? R.drawable.bg_space_icon_pick
-                    : R.drawable.bg_space_icon);
 
             botao.setOnClickListener(v -> {
                 iconeEscolhido = emoji;
@@ -135,6 +159,11 @@ public class SpaceEditActivity extends AppCompatActivity {
         if (txtIconPreview != null) {
             txtIconPreview.setText(iconeEscolhido);
         }
+    }
+
+    private int dp(int valor) {
+        float d = getResources().getDisplayMetrics().density;
+        return (int) (valor * d + 0.5f);
     }
 
     // ==================== SALVAR ====================
