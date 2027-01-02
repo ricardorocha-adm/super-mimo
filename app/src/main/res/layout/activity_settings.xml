@@ -8,7 +8,7 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
         android:padding="20dp">
 
@@ -123,7 +123,6 @@
                     android:textSize="14sp" />
             </RadioGroup>
 
-            <!-- Chave Google Cloud -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -146,7 +145,6 @@
                 android:textColorHint="@color/texto_suave"
                 android:textSize="15sp" />
 
-            <!-- Voz masculina Google Cloud -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -184,7 +182,6 @@
                     android:textSize="14sp" />
             </RadioGroup>
 
-            <!-- Voz do MiMo -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -233,7 +230,6 @@
                 android:textColor="@color/texto_claro"
                 android:textSize="14sp" />
 
-            <!-- Botao testar voz -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -336,6 +332,106 @@
                 android:textSize="15sp" />
         </LinearLayout>
 
+        <!-- Card: Protecao dos dados -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_bubble_mimo"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Proteção dos seus dados"
+                android:textColor="@color/texto_claro"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/txtDadosAtuais"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Guardado no aparelho agora: —"
+                android:textColor="@color/texto_suave"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/txtBackupInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Última cópia de segurança: —"
+                android:textColor="@color/texto_suave"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnBackupAgora"
+                    android:layout_width="wrap_content"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_save_pill"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="22dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="22dp"
+                    android:paddingBottom="0dp"
+                    android:stateListAnimator="@null"
+                    android:text="Fazer cópia agora"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnRestaurar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_save_pill"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="26dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="26dp"
+                    android:paddingBottom="0dp"
+                    android:stateListAnimator="@null"
+                    android:text="Restaurar o que faltar"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:text="A cópia fica guardada apenas no seu celular. Nada é enviado para a internet."
+                android:textColor="@color/texto_suave"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <!-- Botao salvar -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -363,7 +459,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Status: aparece apenas quando ha algo a dizer -->
+        <!-- Status -->
         <TextView
             android:id="@+id/txtStatus"
             android:layout_width="match_parent"
