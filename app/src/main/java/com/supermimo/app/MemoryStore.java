@@ -19,7 +19,7 @@ import java.util.List;
  *  1. Nunca troca uma conversa com conteudo por uma conversa vazia.
  *  2. Cada conversa guarda uma copia de reserva automatica.
  *  3. Se a leitura da conversa falhar, restaura a reserva sozinho.
- *  4. Nunca grama um campo vazio por cima de um campo que ja tem conteudo.
+ *  4. Nunca grava um campo vazio por cima de um campo que ja tem conteudo.
  *  5. Gravacoes importantes usam commit(), que grava na hora.
  *  6. A migracao antiga nao apaga mais o historico original.
  */
@@ -45,6 +45,7 @@ public class MemoryStore {
         }
 
         BackupHelper.backupDaSessao(app);
+        BackupExportHelper.aoAbrir(app);
     }
 
     // ==================== CHAVE DA API ====================
