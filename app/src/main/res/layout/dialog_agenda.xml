@@ -37,7 +37,7 @@
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/txtAgendaDialogSub"
+                android:id="@+id/agendaDialogSub"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -55,14 +55,25 @@
         android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/agendaDialogLista"
+            android:id="@+id/agendaDialogList"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
     </ScrollView>
 
     <TextView
-        android:id="@+id/txtAgendaDialogDica"
+        android:id="@+id/agendaDialogEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:text="Nada pela frente nos próximos dias."
+        android:textColor="@color/texto_suave"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/agendaDialogHint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
@@ -78,34 +89,28 @@
         android:gravity="center"
         android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnAgendaFechar"
+        <TextView
+            android:id="@+id/agendaDialogClose"
             android:layout_width="wrap_content"
             android:layout_height="46dp"
             android:background="@drawable/bg_pill_cyan_ghost"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
+            android:gravity="center"
             android:paddingStart="26dp"
             android:paddingEnd="26dp"
-            android:stateListAnimator="@null"
             android:text="Fechar"
-            android:textAllCaps="false"
             android:textColor="@color/ciano"
             android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnAgendaResumoSemana"
+        <TextView
+            android:id="@+id/agendaDialogSummary"
             android:layout_width="wrap_content"
             android:layout_height="46dp"
             android:layout_marginStart="10dp"
             android:background="@drawable/bg_pill_cyan_filled"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
+            android:gravity="center"
             android:paddingStart="26dp"
             android:paddingEnd="26dp"
-            android:stateListAnimator="@null"
             android:text="Resumo da semana"
-            android:textAllCaps="false"
             android:textColor="#052430"
             android:textSize="14sp"
             android:textStyle="bold" />
