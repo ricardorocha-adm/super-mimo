@@ -7,10 +7,10 @@
     android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingTop="16dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="16dp">
+    android:paddingStart="15dp"
+    android:paddingTop="15dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="15dp">
 
     <!-- Icone: emoji para espacos criados -->
     <TextView
@@ -107,11 +107,12 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Seta -->
+    <!-- Seta: menor e mais discreta -->
     <ImageView
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginStart="8dp"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:alpha="0.45"
         android:contentDescription=""
         android:src="@drawable/ic_chevron_right" />
 </LinearLayout>
