@@ -7,6 +7,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +18,10 @@ import android.provider.CalendarContract;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -37,9 +44,11 @@ import java.util.TimeZone;
 /**
  * Tela inicial do Super MiMo.
  *
- * Esta versao usa os IDs reais do activity_main.xml do projeto:
- * txtHour, txtDateFull, txtWeather, txtPlace, cardPulso,
- * cardAgenda, chipOrganize, chipApps, chipFiles e chipAuto.
+ * - Card Agora: funcionando (hora, data, clima, localizacao) — mantido.
+ * - Agenda: abre o dialogo "Sua agenda", no visual aprovado pelo Ricardo.
+ *   Nada de seletor de agenda do Android, nada de dialogo padrao.
+ * - Radar: tres acoes diferentes (resumo, controle, linha do tempo).
+ * - Atalhos: todos no visual do app.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -48,11 +57,11 @@ public class MainActivity extends AppCompatActivity {
     private static final Locale PT_BR = new Locale("pt", "BR");
     private static final long DIA_MS = 24L * 60L * 60L * 1000L;
     private static final long VALIDADE_CLIMA_MS = 30L * 60L * 1000L;
-
     private static final String PAINEL_PREFS = "super_mimo_painel";
     private static final String CLIMA_ATUALIZADO_EM = "clima_atualizado_em";
 
     private MemoryStore store;
+    private BackupExportHelper.Painel painelExportacao;
 
     private TextView txtStatusPill;
     private TextView txtGreeting;
@@ -79,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private Compromisso compromissoAtual;
     private Compromisso proximoCompromisso;
     private boolean agendaLida = false;
+    private boolean abrirAgendaAoPermitir = false;
 
     private ActivityResultLauncher<String[]> seletorArquivos;
     private ActivityResultLauncher<String[]> permissaoLocalizacao;
@@ -120,6 +130,7 @@ public class MainActivity extends AppCompatActivity {
 
         store = new MemoryStore(this);
         BackupExportHelper.aoAbrir(this);
+        painelExportacao = new BackupExportHelper.Painel(this);
 
         associarCampos();
         registrarRetornos();
@@ -137,7 +148,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-
         atualizarSaudacao();
         atualizarRelogio();
         atualizarIdentidade();
@@ -152,6 +162,14 @@ public class MainActivity extends AppCompatActivity {
         super.onStop();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (painelExportacao != null) {
+            painelExportacao.fechar();
+        }
+        super.onDestroy();
+    }
+
     // ==================== CAMPOS DO LAYOUT ====================
 
     private void associarCampos() {
@@ -162,14 +180,11 @@ public class MainActivity extends AppCompatActivity {
         txtWeather = findViewById(R.id.txtWeather);
         txtWeatherDesc = findViewById(R.id.txtWeatherDesc);
         txtPlace = findViewById(R.id.txtPlace);
-
         txtRadarBadge = findViewById(R.id.txtRadarBadge);
         txtPulsoResumo = findViewById(R.id.txtPulsoResumo);
         txtBtnRadar = findViewById(R.id.txtBtnRadar);
-
         txtAgendaResumo = findViewById(R.id.txtAgendaResumo);
         txtEventoTitulo = findViewById(R.id.txtEventoTitulo);
-
         viewStatusDot = findViewById(R.id.viewStatusDot);
         viewProfileBadge = findViewById(R.id.viewProfileBadge);
         btnRadarControl = findViewById(R.id.btnRadarControl);
@@ -189,7 +204,6 @@ public class MainActivity extends AppCompatActivity {
                     boolean concedida =
                             Boolean.TRUE.equals(resultado.get(Manifest.permission.ACCESS_FINE_LOCATION))
                             || Boolean.TRUE.equals(resultado.get(Manifest.permission.ACCESS_COARSE_LOCATION));
-
                     if (concedida) {
                         atualizarClima(true);
                     } else {
@@ -202,9 +216,12 @@ public class MainActivity extends AppCompatActivity {
         permissaoAgenda = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(),
                 concedida -> {
-                    if (concedida) {
-                        atualizarAgenda();
-                    } else {
+                    boolean abrir = abrirAgendaAoPermitir;
+                    abrirAgendaAoPermitir = false;
+                    atualizarAgenda();
+                    if (concedida && abrir) {
+                        abrirDialogoAgenda();
+                    } else if (!concedida) {
                         mostrarToast("Sem a permissão da agenda, não consigo mostrar seus compromissos.");
                     }
                 }
@@ -216,32 +233,23 @@ public class MainActivity extends AppCompatActivity {
         titulo.setContentDescription("Abrir espaços do Super MiMo");
         titulo.setOnClickListener(v -> abrirTela(SpacesActivity.class));
 
-        txtStatusPill.setContentDescription("Espaço ativo. Toque para trocar de espaço.");
         txtStatusPill.setOnClickListener(v -> abrirTela(SpacesActivity.class));
-
         findViewById(R.id.btnSettings).setOnClickListener(v -> abrirTela(SettingsActivity.class));
         findViewById(R.id.btnSearch).setOnClickListener(v -> abrirTela(SearchActivity.class));
 
         findViewById(R.id.cardAgora).setOnClickListener(v -> aoTocarAgora());
         txtPlace.setOnClickListener(v -> aoTocarAgora());
 
-        findViewById(R.id.cardPulso).setOnClickListener(v -> abrirRadar());
-        findViewById(R.id.btnVerResumo).setOnClickListener(v -> abrirRadar());
-        btnRadarControl.setOnClickListener(v -> abrirRadar());
+        findViewById(R.id.cardPulso).setOnClickListener(v -> aoTocarCardRadar());
+        findViewById(R.id.btnVerResumo).setOnClickListener(v -> aoTocarVerResumoRadar());
+        btnRadarControl.setOnClickListener(v -> aoTocarControleRadar());
 
-        findViewById(R.id.cardAgenda).setOnClickListener(v -> abrirAppAgenda());
+        findViewById(R.id.cardAgenda).setOnClickListener(v -> abrirDialogoAgenda());
         findViewById(R.id.btnVerDetalhes).setOnClickListener(v -> mostrarDetalhesAgenda());
 
-        findViewById(R.id.chipOrganize).setOnClickListener(v ->
-                abrirChat("Me ajude a organizar meu dia. Considere meus compromissos e me sugira os próximos passos.")
-        );
-
+        findViewById(R.id.chipOrganize).setOnClickListener(v -> abrirDialogoAgenda());
         findViewById(R.id.chipApps).setOnClickListener(v -> mostrarAplicativos());
-
-        findViewById(R.id.chipFiles).setOnClickListener(v ->
-                seletorArquivos.launch(new String[]{"*/*"})
-        );
-
+        findViewById(R.id.chipFiles).setOnClickListener(v -> mostrarMenuArquivos());
         findViewById(R.id.chipAuto).setOnClickListener(v -> mostrarMenuAutomatico());
     }
 
@@ -251,7 +259,9 @@ public class MainActivity extends AppCompatActivity {
         int hora = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
 
         String saudacao;
-        if (hora < 12) {
+        if (hora < 6) {
+            saudacao = "Boa noite";
+        } else if (hora < 12) {
             saudacao = "Bom dia";
         } else if (hora < 18) {
             saudacao = "Boa tarde";
@@ -260,13 +270,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String nome = "Ricardo";
-
         try {
             String perfil = texto(store.getProfile());
             java.util.regex.Matcher matcher = java.util.regex.Pattern
                     .compile("(?i)\\bme\\s+chamo\\s+([\\p{L}][\\p{L}'-]*)")
                     .matcher(perfil);
-
             if (matcher.find()) {
                 nome = matcher.group(1);
             }
@@ -278,19 +286,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void atualizarRelogio() {
         Date agora = new Date();
-
         txtHour.setText(new SimpleDateFormat("HH:mm", PT_BR).format(agora));
-
-        String data = new SimpleDateFormat(
-                "EEEE, dd 'de' MMMM 'de' yyyy", PT_BR
-        ).format(agora);
-
+        String data = new SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", PT_BR).format(agora);
         txtDateFull.setText(primeiraMaiuscula(data));
     }
 
     private void atualizarIdentidade() {
         String nomeEspaco = "MiMo Hub";
-
         try {
             Space ativo = SpaceStore.get(this).ativo();
             if (ativo != null && !texto(ativo.nome).isEmpty()) {
@@ -300,28 +302,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         boolean chaveConfigurada = store.hasApiKey();
-
         txtStatusPill.setText("MiMo • " + nomeEspaco);
         viewStatusDot.setAlpha(chaveConfigurada ? 1.0f : 0.5f);
-        viewStatusDot.setContentDescription(
-                chaveConfigurada ? "Chave MiMo configurada" : "Chave MiMo não configurada"
-        );
-
         viewProfileBadge.setVisibility(chaveConfigurada ? View.GONE : View.VISIBLE);
-        viewProfileBadge.setContentDescription(
-                chaveConfigurada ? null : "Configure sua chave MiMo"
-        );
     }
 
-    // ==================== AGORA: LOCALIZACAO E CLIMA ====================
+    // ==================== AGORA: LOCALIZACAO E CLIMA (MANTIDO) ====================
 
     private boolean temLocalizacao() {
-        return ContextCompat.checkSelfPermission(
-                this, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-                || ContextCompat.checkSelfPermission(
-                this, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED;
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private void aoTocarAgora() {
@@ -339,14 +331,9 @@ public class MainActivity extends AppCompatActivity {
         if (!temLocalizacao()) {
             climaGeracao++;
             climaCarregando = false;
-
             String lugar = texto(store.getPlace());
             String temperatura = texto(store.getWeather());
-
-            txtPlace.setText(lugar.isEmpty()
-                    ? "Toque para autorizar a localização"
-                    : lugar);
-
+            txtPlace.setText(lugar.isEmpty() ? "Toque para autorizar a localização" : lugar);
             txtWeather.setText(temperatura.isEmpty() ? "--" : temperatura);
             txtWeatherDesc.setText("Localização desativada — toque para autorizar.");
             return;
@@ -369,22 +356,17 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences painel = getSharedPreferences(PAINEL_PREFS, MODE_PRIVATE);
         long atualizadoEm = painel.getLong(CLIMA_ATUALIZADO_EM, 0L);
         long agora = System.currentTimeMillis();
-
-        boolean recente = atualizadoEm > 0L
-                && agora >= atualizadoEm
-                && agora - atualizadoEm < VALIDADE_CLIMA_MS;
+        boolean recente = atualizadoEm > 0L && agora >= atualizadoEm && agora - atualizadoEm < VALIDADE_CLIMA_MS;
 
         if (!forcar && !temperatura.isEmpty() && recente) {
             return;
         }
-
         if (climaCarregando) {
             return;
         }
 
         climaCarregando = true;
         int geracao = ++climaGeracao;
-
         if (forcar) {
             txtWeatherDesc.setText("Atualizando o clima…");
         }
@@ -397,15 +379,12 @@ public class MainActivity extends AppCompatActivity {
                         if (!respostaClimaValida(geracao)) {
                             return;
                         }
-
                         store.setLastCoords(latitude, longitude);
-
                         String nomeCidade = texto(cidade);
                         if (!nomeCidade.isEmpty()) {
                             store.setPlace(nomeCidade);
                             txtPlace.setText(nomeCidade);
                         }
-
                         buscarPrevisao(geracao, latitude, longitude);
                     });
                 }
@@ -417,9 +396,7 @@ public class MainActivity extends AppCompatActivity {
                             return;
                         }
                         climaCarregando = false;
-                        txtWeatherDesc.setText(textoOu(
-                                erro, "Não consegui obter a localização agora."
-                        ));
+                        txtWeatherDesc.setText(textoOu(erro, "Não consegui obter a localização agora."));
                     });
                 }
             });
@@ -433,64 +410,46 @@ public class MainActivity extends AppCompatActivity {
         if (!respostaClimaValida(geracao)) {
             return;
         }
-
         txtWeatherDesc.setText("Atualizando o clima…");
-
         try {
-            WeatherHelper.buscarClima(
-                    latitude, longitude,
-                    new WeatherHelper.WeatherListener() {
-                        @Override
-                        public void onWeather(String novaTemperatura, String novaDescricao) {
-                            runOnUiThread(() -> {
-                                if (!respostaClimaValida(geracao)) {
-                                    return;
-                                }
-
-                                climaCarregando = false;
-
-                                String valor = texto(novaTemperatura);
-                                String descricao = texto(novaDescricao);
-
-                                if (valor.isEmpty()) {
-                                    valor = "--";
-                                }
-                                if (descricao.isEmpty()) {
-                                    descricao = "Clima agora";
-                                }
-
-                                store.setWeather(valor, descricao);
-
-                                getSharedPreferences(PAINEL_PREFS, MODE_PRIVATE)
-                                        .edit()
-                                        .putLong(CLIMA_ATUALIZADO_EM, System.currentTimeMillis())
-                                        .commit();
-
-                                txtWeather.setText(valor);
-                                txtWeatherDesc.setText(descricao);
-                            });
+            WeatherHelper.buscarClima(latitude, longitude, new WeatherHelper.WeatherListener() {
+                @Override
+                public void onWeather(String novaTemperatura, String novaDescricao) {
+                    runOnUiThread(() -> {
+                        if (!respostaClimaValida(geracao)) {
+                            return;
                         }
-
-                        @Override
-                        public void onError(String erro) {
-                            runOnUiThread(() -> {
-                                if (!respostaClimaValida(geracao)) {
-                                    return;
-                                }
-
-                                climaCarregando = false;
-
-                                if (texto(store.getWeather()).isEmpty()) {
-                                    txtWeather.setText("--");
-                                }
-
-                                txtWeatherDesc.setText(textoOu(
-                                        erro, "Não consegui atualizar o clima agora."
-                                ));
-                            });
+                        climaCarregando = false;
+                        String valor = texto(novaTemperatura);
+                        String descricao = texto(novaDescricao);
+                        if (valor.isEmpty()) {
+                            valor = "--";
                         }
-                    }
-            );
+                        if (descricao.isEmpty()) {
+                            descricao = "Clima agora";
+                        }
+                        store.setWeather(valor, descricao);
+                        getSharedPreferences(PAINEL_PREFS, MODE_PRIVATE).edit()
+                                .putLong(CLIMA_ATUALIZADO_EM, System.currentTimeMillis()).commit();
+                        txtWeather.setText(valor);
+                        txtWeatherDesc.setText(descricao);
+                    });
+                }
+
+                @Override
+                public void onError(String erro) {
+                    runOnUiThread(() -> {
+                        if (!respostaClimaValida(geracao)) {
+                            return;
+                        }
+                        climaCarregando = false;
+                        if (texto(store.getWeather()).isEmpty()) {
+                            txtWeather.setText("--");
+                        }
+                        txtWeatherDesc.setText(textoOu(erro, "Não consegui atualizar o clima agora."));
+                    });
+                }
+            });
         } catch (Exception e) {
             climaCarregando = false;
             txtWeatherDesc.setText("Não consegui atualizar o clima agora.");
@@ -501,16 +460,14 @@ public class MainActivity extends AppCompatActivity {
         if (geracao != climaGeracao || isFinishing() || isDestroyed()) {
             return false;
         }
-
         if (!temLocalizacao()) {
             climaCarregando = false;
             return false;
         }
-
         return true;
     }
 
-    // ==================== RADAR MIMO ====================
+    // ==================== RADAR MIMO: TRES ACOES DIFERENTES ====================
 
     private boolean radarAtivo() {
         try {
@@ -522,24 +479,17 @@ public class MainActivity extends AppCompatActivity {
 
     private void atualizarRadar() {
         boolean ativo = radarAtivo();
-
         txtRadarBadge.setText(ativo ? "Ligado" : "Desligado");
         txtBtnRadar.setText(ativo ? "Ver resumo" : "Ativar Radar");
-        btnRadarControl.setVisibility(ativo ? View.VISIBLE : View.GONE);
-        btnRadarControl.setContentDescription(
-                ativo ? "Abrir histórico do Radar MiMo" : "Ativar Radar MiMo"
-        );
+        btnRadarControl.setVisibility(View.VISIBLE);
 
         if (!ativo) {
-            txtPulsoResumo.setText(
-                    "Toque para ativar e eu passo a vigiar suas notificações por aqui."
-            );
+            txtPulsoResumo.setText("Toque para ativar e eu passo a vigiar suas notificações por aqui.");
             return;
         }
 
         int total = 0;
         int sistema = 0;
-
         try {
             total = NotificationHelper.contar(this);
             sistema = NotificationHelper.contarSistema(this);
@@ -549,49 +499,114 @@ public class MainActivity extends AppCompatActivity {
         if (total <= 0) {
             txtPulsoResumo.setText("Radar ligado. Nenhuma notificação capturada ainda.");
         } else if (sistema > 0) {
-            txtPulsoResumo.setText(
-                    total + (total == 1 ? " notificação" : " notificações")
-                            + " • " + sistema + " do sistema"
-            );
+            txtPulsoResumo.setText(total + (total == 1 ? " notificação" : " notificações")
+                    + " • " + sistema + " do sistema");
         } else {
-            txtPulsoResumo.setText(
-                    total + (total == 1 ? " notificação capturada" : " notificações capturadas")
-            );
+            txtPulsoResumo.setText(total + (total == 1 ? " notificação capturada" : " notificações capturadas"));
         }
     }
 
-    private void abrirRadar() {
-        if (radarAtivo()) {
-            abrirTela(HistoryActivity.class);
+    /** Toque no cartao: resumo rapido do Radar (ou ativacao, se desligado). */
+    private void aoTocarCardRadar() {
+        if (!radarAtivo()) {
+            pedirAtivacaoRadar();
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Ativar o Radar MiMo")
-                .setMessage(
-                        "O Radar MiMo lê as notificações que chegam no seu celular "
-                                + "e guarda um resumo delas para consultar depois.\n\n"
-                                + "Códigos de verificação e senhas aparecem escondidos. "
-                                + "Tudo fica guardado apenas no seu aparelho."
-                )
-                .setPositiveButton("Abrir configurações", (dialog, which) -> {
-                    boolean abriu = tentarIniciar(
-                            new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                    );
-                    if (!abriu) {
+        int total = 0;
+        int sistema = 0;
+        try {
+            total = NotificationHelper.contar(this);
+            sistema = NotificationHelper.contarSistema(this);
+        } catch (Exception ignored) {
+        }
+
+        String msg;
+        if (total <= 0) {
+            msg = "O Radar está ligado, mas nenhuma notificação foi capturada ainda.";
+        } else {
+            msg = "O Radar capturou " + total + (total == 1 ? " notificação" : " notificações")
+                    + (sistema > 0 ? ", sendo " + sistema + " do sistema." : ".");
+        }
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Radar MiMo")
+                .mensagem(msg + "\n\nTudo fica guardado apenas no seu aparelho.")
+                .positivo("Ver linha do tempo", () -> abrirTela(HistoryActivity.class))
+                .negativo("Fechar", null)
+                .exibir();
+    }
+
+    /** Botao + : controle do Radar (ou ativacao, se desligado). */
+    private void aoTocarControleRadar() {
+        if (!radarAtivo()) {
+            pedirAtivacaoRadar();
+            return;
+        }
+
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Controle do Radar MiMo")
+                .mensagem("O Radar está ligado e acompanhando suas notificações.")
+                .lista(new String[]{
+                        "Ver resumo na linha do tempo",
+                        "Configurar notificações do Radar",
+                        "Como o Radar funciona"
+                }, which -> {
+                    if (which == 0) {
+                        abrirTela(HistoryActivity.class);
+                    } else if (which == 1) {
+                        if (!tentarIniciar(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
+                            mostrarToast("Não consegui abrir as configurações de notificações.");
+                        }
+                    } else {
+                        DialogHelper.mostrar(this)
+                                .icone(R.drawable.ic_radar)
+                                .titulo("Como o Radar funciona")
+                                .mensagem("O Radar MiMo lê as notificações que chegam no seu celular "
+                                        + "e guarda um resumo delas, para eu te contar o que é importante.\n\n"
+                                        + "Códigos de verificação e senhas aparecem escondidos. "
+                                        + "Tudo fica guardado apenas no seu aparelho.")
+                                .positivo("Entendi", null)
+                                .exibir();
+                    }
+                })
+                .negativo("Fechar", null)
+                .exibir();
+    }
+
+    /** "Ver resumo": sempre abre a linha do tempo (comportamento correto deste botao). */
+    private void aoTocarVerResumoRadar() {
+        if (!radarAtivo()) {
+            pedirAtivacaoRadar();
+            return;
+        }
+        abrirTela(HistoryActivity.class);
+    }
+
+    private void pedirAtivacaoRadar() {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_radar)
+                .titulo("Ativar o Radar MiMo")
+                .mensagem("O Radar MiMo lê as notificações que chegam no seu celular e "
+                        + "guarda um resumo delas, para eu te contar o que é importante.\n\n"
+                        + "Códigos de verificação e senhas aparecem escondidos. "
+                        + "Tudo fica guardado apenas no seu aparelho.")
+                .positivo("Abrir configurações", () -> {
+                    if (!tentarIniciar(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
                         mostrarToast("Não consegui abrir as configurações de notificações.");
                     }
                 })
-                .setNegativeButton("Agora não", null)
-                .show();
+                .negativo("Agora não", null)
+                .exibir();
     }
 
     // ==================== AGENDA ====================
 
     private boolean temPermissaoAgenda() {
-        return ContextCompat.checkSelfPermission(
-                this, Manifest.permission.READ_CALENDAR
-        ) == PackageManager.PERMISSION_GRANTED;
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private void atualizarAgenda() {
@@ -599,7 +614,6 @@ public class MainActivity extends AppCompatActivity {
             compromissoAtual = null;
             proximoCompromisso = null;
             agendaLida = false;
-
             txtAgendaResumo.setText("Toque para autorizar a leitura do calendário.");
             txtEventoTitulo.setText("Compromissos do calendário");
             ocultarProgressoAgenda();
@@ -609,7 +623,6 @@ public class MainActivity extends AppCompatActivity {
         try {
             long agora = System.currentTimeMillis();
             long diaTodoAgora = inicioDiaTodoUtcDeHoje();
-
             List<Compromisso> compromissos = consultarCompromissos(agora);
 
             Compromisso emAndamento = null;
@@ -630,23 +643,19 @@ public class MainActivity extends AppCompatActivity {
             compromissoAtual = emAndamento;
             proximoCompromisso = futuro;
             agendaLida = true;
-
             mostrarResumoDaAgenda(emAndamento, futuro, agora);
 
         } catch (SecurityException e) {
             compromissoAtual = null;
             proximoCompromisso = null;
             agendaLida = false;
-
             txtAgendaResumo.setText("Toque para autorizar a leitura do calendário.");
             txtEventoTitulo.setText("Compromissos do calendário");
             ocultarProgressoAgenda();
-
         } catch (Exception e) {
             compromissoAtual = null;
             proximoCompromisso = null;
             agendaLida = false;
-
             txtAgendaResumo.setText("Não consegui ler seu calendário agora.");
             txtEventoTitulo.setText("Toque para tentar novamente");
             ocultarProgressoAgenda();
@@ -655,7 +664,6 @@ public class MainActivity extends AppCompatActivity {
 
     private List<Compromisso> consultarCompromissos(long agora) {
         List<Compromisso> compromissos = new ArrayList<>();
-
         String[] colunas = {
                 CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.BEGIN,
@@ -664,12 +672,8 @@ public class MainActivity extends AppCompatActivity {
                 CalendarContract.Instances.EVENT_LOCATION
         };
 
-        long inicioConsulta = agora - (7L * DIA_MS);
-        long fimConsulta = agora + (30L * DIA_MS);
-
         Cursor cursor = CalendarContract.Instances.query(
-                getContentResolver(), colunas, inicioConsulta, fimConsulta
-        );
+                getContentResolver(), colunas, agora - (7L * DIA_MS), agora + (30L * DIA_MS));
 
         if (cursor == null) {
             throw new IllegalStateException("O provedor do calendário não respondeu.");
@@ -682,27 +686,21 @@ public class MainActivity extends AppCompatActivity {
                 long fim = cursor.getLong(2);
                 boolean diaTodo = cursor.getInt(3) == 1;
                 String local = texto(cursor.getString(4));
-
                 if (fim <= inicio) {
                     continue;
                 }
-
                 if (titulo.isEmpty()) {
                     titulo = "Compromisso sem título";
                 }
-
                 compromissos.add(new Compromisso(titulo, local, inicio, fim, diaTodo));
             }
         } finally {
             cursor.close();
         }
-
         return compromissos;
     }
 
-    private void mostrarResumoDaAgenda(
-            Compromisso emAndamento, Compromisso futuro, long agora
-    ) {
+    private void mostrarResumoDaAgenda(Compromisso emAndamento, Compromisso futuro, long agora) {
         Compromisso destaque = emAndamento != null ? emAndamento : futuro;
 
         if (destaque == null) {
@@ -713,13 +711,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String quando = descreverQuando(destaque, agora);
-
         if (emAndamento != null) {
             txtAgendaResumo.setText("Acontecendo agora • " + quando);
         } else {
             txtAgendaResumo.setText("Próximo compromisso • " + quando);
         }
-
         txtEventoTitulo.setText(destaque.titulo);
         store.setNextEvent(destaque.titulo, quando, destaque.local, "");
 
@@ -730,82 +726,61 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private boolean compromissoEmAndamento(
-            Compromisso compromisso, long agora, long diaTodoAgora
-    ) {
-        if (compromisso.diaTodo) {
-            return compromisso.inicio <= diaTodoAgora
-                    && compromisso.fim > diaTodoAgora;
+    private boolean compromissoEmAndamento(Compromisso c, long agora, long diaTodoAgora) {
+        if (c.diaTodo) {
+            return c.inicio <= diaTodoAgora && c.fim > diaTodoAgora;
         }
-        return compromisso.inicio <= agora && compromisso.fim > agora;
+        return c.inicio <= agora && c.fim > agora;
     }
 
-    private boolean compromissoFuturo(
-            Compromisso compromisso, long agora, long diaTodoAgora
-    ) {
-        if (compromisso.diaTodo) {
-            return compromisso.inicio > diaTodoAgora;
+    private boolean compromissoFuturo(Compromisso c, long agora, long diaTodoAgora) {
+        if (c.diaTodo) {
+            return c.inicio > diaTodoAgora;
         }
-        return compromisso.inicio > agora;
+        return c.inicio > agora;
     }
 
-    private String descreverQuando(Compromisso compromisso, long agora) {
-        if (compromisso.diaTodo) {
+    private String descreverQuando(Compromisso c, long agora) {
+        if (c.diaTodo) {
             long hoje = inicioDiaTodoUtcDeHoje();
-
-            if (compromisso.inicio <= hoje && compromisso.fim > hoje) {
+            if (c.inicio <= hoje && c.fim > hoje) {
                 return "hoje • dia todo";
             }
-
-            if (compromisso.inicio == hoje + DIA_MS) {
+            if (c.inicio == hoje + DIA_MS) {
                 return "amanhã • dia todo";
             }
-
-            return formatarDiaTodoUtc(compromisso.inicio) + " • dia todo";
+            return formatarDiaTodoUtc(c.inicio) + " • dia todo";
         }
-
-        if (compromisso.inicio <= agora && compromisso.fim > agora) {
-            String fim = mesmoDia(compromisso.fim, agora)
-                    ? hora(compromisso.fim)
-                    : dataHora(compromisso.fim);
+        if (c.inicio <= agora && c.fim > agora) {
+            String fim = mesmoDia(c.fim, agora) ? hora(c.fim) : dataHora(c.fim);
             return "até " + fim;
         }
-
-        if (mesmoDia(compromisso.inicio, agora)) {
-            return "hoje às " + hora(compromisso.inicio);
+        if (mesmoDia(c.inicio, agora)) {
+            return "hoje às " + hora(c.inicio);
         }
-
-        if (ehAmanha(compromisso.inicio, agora)) {
-            return "amanhã às " + hora(compromisso.inicio);
+        if (ehAmanha(c.inicio, agora)) {
+            return "amanhã às " + hora(c.inicio);
         }
-
-        return dataHora(compromisso.inicio);
+        return dataHora(c.inicio);
     }
 
-    private void mostrarProgressoAgenda(Compromisso compromisso, long agora) {
-        if (compromisso.diaTodo || compromisso.fim <= compromisso.inicio) {
+    private void mostrarProgressoAgenda(Compromisso c, long agora) {
+        if (c.diaTodo || c.fim <= c.inicio) {
             ocultarProgressoAgenda();
             return;
         }
-
         agendaProgressFill.setVisibility(View.VISIBLE);
-
-        double proporcao = (double) (agora - compromisso.inicio)
-                / (double) (compromisso.fim - compromisso.inicio);
-
+        double proporcao = (double) (agora - c.inicio) / (double) (c.fim - c.inicio);
         proporcao = Math.max(0.0, Math.min(1.0, proporcao));
         final double progressoFinal = proporcao;
-
         agendaProgressTrack.post(() -> {
             if (isFinishing() || isDestroyed()) {
                 return;
             }
-
             int largura = agendaProgressTrack.getWidth();
             if (largura <= 0) {
                 return;
             }
-
             ViewGroup.LayoutParams params = agendaProgressFill.getLayoutParams();
             params.width = (int) Math.round(largura * progressoFinal);
             agendaProgressFill.setLayoutParams(params);
@@ -816,23 +791,168 @@ public class MainActivity extends AppCompatActivity {
         if (agendaProgressFill == null) {
             return;
         }
-
         ViewGroup.LayoutParams params = agendaProgressFill.getLayoutParams();
         params.width = 0;
         agendaProgressFill.setLayoutParams(params);
         agendaProgressFill.setVisibility(View.GONE);
     }
 
-    private void mostrarDetalhesAgenda() {
+    /**
+     * Dialogo "Sua agenda" — reconstruido a partir do print aprovado pelo Ricardo:
+     * cabecalho com icone, compromissos agrupados por dia, dica,
+     * botões Fechar e Resumo da semana.
+     */
+    private void abrirDialogoAgenda() {
         if (!temPermissaoAgenda()) {
+            abrirAgendaAoPermitir = true;
             permissaoAgenda.launch(Manifest.permission.READ_CALENDAR);
             return;
         }
 
-        Compromisso destaque = compromissoAtual != null
-                ? compromissoAtual
-                : proximoCompromisso;
+        try {
+            long agora = System.currentTimeMillis();
+            List<Compromisso> compromissos = consultarCompromissos(agora);
 
+            View conteudo = getLayoutInflater().inflate(R.layout.dialog_agenda, null);
+            TextView txtSubtitulo = conteudo.findViewById(R.id.txtAgendaDialogSub);
+            LinearLayout listaView = conteudo.findViewById(R.id.agendaDialogLista);
+            ScrollView scroll = conteudo.findViewById(R.id.agendaDialogScroll);
+            Button btnFechar = conteudo.findViewById(R.id.btnAgendaFechar);
+            Button btnResumoSemana = conteudo.findViewById(R.id.btnAgendaResumoSemana);
+
+            String diaAtual = primeiraMaiuscula(
+                    new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR).format(new Date(agora)));
+            txtSubtitulo.setText(diaAtual + " • " + compromissos.size()
+                    + (compromissos.size() == 1 ? " compromisso" : " compromissos"));
+
+            if (compromissos.isEmpty()) {
+                TextView vazio = new TextView(this);
+                vazio.setText("Nada pela frente nos próximos 30 dias.");
+                vazio.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+                vazio.setTextSize(14);
+                vazio.setPadding(4, dp(12), 4, dp(12));
+                listaView.addView(vazio);
+            }
+
+            AlertDialog dialog = new AlertDialog.Builder(this).setView(conteudo).create();
+
+            String diaAnterior = null;
+            for (Compromisso c : compromissos) {
+                String chaveDia = chaveDoDia(c);
+                if (!chaveDia.equals(diaAnterior)) {
+                    listaView.addView(criarChipDia(rotuloDia(c, agora)));
+                    diaAnterior = chaveDia;
+                }
+                listaView.addView(criarLinhaCompromisso(c, agora, dialog));
+            }
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+
+            btnFechar.setOnClickListener(v -> dialog.dismiss());
+            btnResumoSemana.setOnClickListener(v -> {
+                dialog.dismiss();
+                abrirChat("Faça um resumo da minha semana com base nos compromissos da minha agenda, "
+                        + "destacando o que é mais importante e como devo me preparar, Ricardo.");
+            });
+
+            dialog.show();
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setLayout(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+
+            scroll.post(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                int maxAltura = dp(380);
+                if (scroll.getHeight() > maxAltura) {
+                    ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+                    lp.height = maxAltura;
+                    scroll.setLayoutParams(lp);
+                }
+            });
+
+        } catch (Exception e) {
+            mostrarToast("Não consegui abrir sua agenda agora.");
+        }
+    }
+
+    private TextView criarChipDia(String texto) {
+        TextView chip = new TextView(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        lp.bottomMargin = dp(2);
+        chip.setLayoutParams(lp);
+        chip.setText(texto);
+        chip.setTextColor(ContextCompat.getColor(this, R.color.ciano));
+        chip.setTextSize(11);
+        chip.setTypeface(chip.getTypeface(), Typeface.BOLD);
+        chip.setBackgroundResource(R.drawable.bg_chip_line);
+        chip.setPadding(dp(12), dp(5), dp(12), dp(5));
+        return chip;
+    }
+
+    private View criarLinhaCompromisso(Compromisso c, long agora, AlertDialog dialog) {
+        View linha = getLayoutInflater().inflate(R.layout.dialog_agenda_item, null);
+        TextView txtHora = linha.findViewById(R.id.txtAgendaItemHora);
+        TextView txtTitulo = linha.findViewById(R.id.txtAgendaItemTitulo);
+
+        txtHora.setText(c.diaTodo ? "Dia todo" : hora(c.inicio));
+        txtTitulo.setText(c.titulo);
+
+        linha.setOnClickListener(v -> {
+            dialog.dismiss();
+            abrirChat("Prepare meu compromisso: " + c.titulo + " (" + descreverQuando(c, agora)
+                    + "). Me ajude a me organizar para ele, Ricardo.");
+        });
+        return linha;
+    }
+
+    private String chaveDoDia(Compromisso c) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", PT_BR);
+        if (c.diaTodo) {
+            f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        }
+        return f.format(new Date(c.inicio));
+    }
+
+    private String rotuloDia(Compromisso c, long agora) {
+        if (c.diaTodo) {
+            long hoje = inicioDiaTodoUtcDeHoje();
+            if (c.inicio <= hoje && c.fim > hoje) {
+                return "HOJE";
+            }
+            if (c.inicio == hoje + DIA_MS) {
+                return "AMANHÃ";
+            }
+            SimpleDateFormat f = new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR);
+            f.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return f.format(new Date(c.inicio)).toUpperCase(PT_BR);
+        }
+        if (mesmoDia(c.inicio, agora)) {
+            return "HOJE";
+        }
+        if (ehAmanha(c.inicio, agora)) {
+            return "AMANHÃ";
+        }
+        return new SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR)
+                .format(new Date(c.inicio)).toUpperCase(PT_BR);
+    }
+
+    /** "Ver detalhes": dialogo no visual do app, sem seletor de agenda do Android. */
+    private void mostrarDetalhesAgenda() {
+        if (!temPermissaoAgenda()) {
+            abrirAgendaAoPermitir = true;
+            permissaoAgenda.launch(Manifest.permission.READ_CALENDAR);
+            return;
+        }
+
+        Compromisso destaque = compromissoAtual != null ? compromissoAtual : proximoCompromisso;
         if (destaque == null) {
             mostrarToast(agendaLida
                     ? "Não há compromisso selecionado para mostrar."
@@ -841,136 +961,190 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String quando = descreverQuando(destaque, System.currentTimeMillis());
-        StringBuilder detalhes = new StringBuilder();
-        detalhes.append("Quando: ").append(quando);
-
+        StringBuilder msg = new StringBuilder();
+        msg.append("Quando: ").append(quando);
         if (!destaque.local.isEmpty()) {
-            detalhes.append("\nLocal: ").append(destaque.local);
+            msg.append("\nLocal: ").append(destaque.local);
+        }
+        if (!destaque.diaTodo) {
+            msg.append("\nInício: ").append(dataHora(destaque.inicio));
+            msg.append("\nTérmino: ").append(dataHora(destaque.fim));
         }
 
-        if (destaque.diaTodo) {
-            detalhes.append("\nDia todo");
-        } else {
-            detalhes.append("\nInício: ").append(dataHora(destaque.inicio));
-            detalhes.append("\nTérmino: ").append(dataHora(destaque.fim));
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(destaque.titulo)
-                .setMessage(detalhes.toString())
-                .setPositiveButton("Fechar", null)
-                .setNeutralButton("Abrir agenda", (dialog, which) -> abrirAppAgenda())
-                .show();
-    }
-
-    private void abrirAppAgenda() {
-        if (!temPermissaoAgenda()) {
-            permissaoAgenda.launch(Manifest.permission.READ_CALENDAR);
-            return;
-        }
-
-        Uri calendario = CalendarContract.CONTENT_URI
-                .buildUpon()
-                .appendPath("time")
-                .build();
-
-        if (tentarIniciar(new Intent(Intent.ACTION_VIEW, calendario))) {
-            return;
-        }
-
-        Intent agenda = new Intent(Intent.ACTION_MAIN);
-        agenda.addCategory(Intent.CATEGORY_APP_CALENDAR);
-
-        if (tentarIniciar(agenda)) {
-            return;
-        }
-
-        mostrarToast("Não encontrei um aplicativo de agenda neste celular.");
+        final Compromisso escolhido = destaque;
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_calendar)
+                .titulo(destaque.titulo)
+                .mensagem(msg.toString())
+                .positivo("Preparar com o MiMo", () ->
+                        abrirChat("Prepare meu compromisso: " + escolhido.titulo + " (" + quando
+                                + "). Me ajude a me organizar para ele, Ricardo."))
+                .negativo("Fechar", null)
+                .exibir();
     }
 
     // ==================== ATALHOS ====================
 
+    /** Lista de apps no visual do app, nunca o diálogo padrão do Android. */
     private void mostrarAplicativos() {
         try {
-            PackageManager packageManager = getPackageManager();
-
+            PackageManager pm = getPackageManager();
             Intent consulta = new Intent(Intent.ACTION_MAIN);
             consulta.addCategory(Intent.CATEGORY_LAUNCHER);
-
-            List<ResolveInfo> encontrados = packageManager.queryIntentActivities(consulta, 0);
+            List<ResolveInfo> encontrados = pm.queryIntentActivities(consulta, 0);
             if (encontrados == null) {
                 encontrados = new ArrayList<>();
             }
 
             final Collator collator = Collator.getInstance(PT_BR);
             Collections.sort(encontrados, (a, b) ->
-                    collator.compare(rotuloApp(a, packageManager), rotuloApp(b, packageManager))
-            );
+                    collator.compare(rotuloApp(a, pm), rotuloApp(b, pm)));
 
-            List<String> nomes = new ArrayList<>();
-            List<Intent> destinos = new ArrayList<>();
+            View conteudo = getLayoutInflater().inflate(R.layout.dialog_apps, null);
+            LinearLayout listaView = conteudo.findViewById(R.id.appsDialogLista);
+            ScrollView scroll = conteudo.findViewById(R.id.appsDialogScroll);
+            Button btnFechar = conteudo.findViewById(R.id.btnAppsFechar);
 
+            AlertDialog dialog = new AlertDialog.Builder(this).setView(conteudo).create();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+
+            int adicionados = 0;
             for (ResolveInfo info : encontrados) {
                 if (info.activityInfo == null) {
                     continue;
                 }
-
-                String pacote = info.activityInfo.packageName;
+                final String pacote = info.activityInfo.packageName;
+                final String atividade = info.activityInfo.name;
                 if (getPackageName().equals(pacote)) {
                     continue;
                 }
 
-                Intent abrir = new Intent(Intent.ACTION_MAIN);
-                abrir.addCategory(Intent.CATEGORY_LAUNCHER);
-                abrir.setClassName(pacote, info.activityInfo.name);
+                View linha = getLayoutInflater().inflate(R.layout.dialog_app_item, null);
+                ImageView icone = linha.findViewById(R.id.imgAppIcon);
+                TextView nome = linha.findViewById(R.id.txtAppNome);
 
-                nomes.add(rotuloApp(info, packageManager));
-                destinos.add(abrir);
+                try {
+                    icone.setImageDrawable(pm.getApplicationIcon(pacote));
+                } catch (Exception ignored) {
+                    icone.setImageResource(R.drawable.ic_apps);
+                }
+                nome.setText(rotuloApp(info, pm));
+
+                linha.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    Intent abrir = new Intent(Intent.ACTION_MAIN);
+                    abrir.addCategory(Intent.CATEGORY_LAUNCHER);
+                    abrir.setClassName(pacote, atividade);
+                    if (!tentarIniciar(abrir)) {
+                        mostrarToast("Não consegui abrir este aplicativo.");
+                    }
+                });
+
+                listaView.addView(linha);
+                adicionados++;
             }
 
-            if (nomes.isEmpty()) {
-                mostrarToast("Não encontrei aplicativos para abrir.");
-                return;
+            if (adicionados == 0) {
+                TextView vazio = new TextView(this);
+                vazio.setText("Não encontrei aplicativos para abrir.");
+                vazio.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
+                vazio.setPadding(4, dp(12), 4, dp(12));
+                listaView.addView(vazio);
             }
 
-            new AlertDialog.Builder(this)
-                    .setTitle("Abrir aplicativo")
-                    .setItems(nomes.toArray(new String[0]), (dialog, which) -> {
-                        if (!tentarIniciar(destinos.get(which))) {
-                            mostrarToast("Não consegui abrir este aplicativo.");
-                        }
-                    })
-                    .setNegativeButton("Fechar", null)
-                    .show();
+            btnFechar.setOnClickListener(v -> dialog.dismiss());
+            dialog.show();
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setLayout(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+
+            scroll.post(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                int maxAltura = dp(420);
+                if (scroll.getHeight() > maxAltura) {
+                    ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+                    lp.height = maxAltura;
+                    scroll.setLayoutParams(lp);
+                }
+            });
 
         } catch (Exception e) {
             mostrarToast("Não consegui listar os aplicativos agora.");
         }
     }
 
-    private String rotuloApp(ResolveInfo info, PackageManager packageManager) {
-        CharSequence rotulo = info.loadLabel(packageManager);
+    private String rotuloApp(ResolveInfo info, PackageManager pm) {
+        CharSequence rotulo = info.loadLabel(pm);
         if (rotulo == null || rotulo.toString().trim().isEmpty()) {
             return info.activityInfo == null ? "Aplicativo" : info.activityInfo.packageName;
         }
         return rotulo.toString();
     }
 
+    /** Arquivos: menu no visual do app. */
+    private void mostrarMenuArquivos() {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_folder)
+                .titulo("Arquivos")
+                .mensagem("O que você quer fazer?")
+                .lista(new String[]{
+                        "Abrir um arquivo do celular",
+                        "Exportar ou programar backup",
+                        "Ver conversas guardadas"
+                }, which -> {
+                    if (which == 0) {
+                        seletorArquivos.launch(new String[]{"*/*"});
+                    } else if (which == 1) {
+                        painelExportacao.abrirMenuExportacao();
+                    } else {
+                        abrirTela(HistoryActivity.class);
+                    }
+                })
+                .negativo("Fechar", null)
+                .exibir();
+    }
+
+    /** Automatico: menu no visual do app, com o backup automatico que voce pediu. */
+    private void mostrarMenuAutomatico() {
+        DialogHelper.mostrar(this)
+                .icone(R.drawable.ic_bolt)
+                .titulo("Automático")
+                .mensagem("O que o MiMo pode fazer sozinho por você?")
+                .lista(new String[]{
+                        "Programar backup automático",
+                        "Configurar o Radar MiMo",
+                        "Organizar meu dia com o MiMo"
+                }, which -> {
+                    if (which == 0) {
+                        painelExportacao.abrirMenuProgramacao();
+                    } else if (which == 1) {
+                        aoTocarControleRadar();
+                    } else {
+                        abrirChat("Me ajude a organizar meu dia e criar uma rotina prática, Ricardo.");
+                    }
+                })
+                .negativo("Fechar", null)
+                .exibir();
+    }
+
     private void abrirArquivoSelecionado(Uri uri) {
         if (uri == null) {
             return;
         }
-
         try {
             String tipo = getContentResolver().getType(uri);
             if (tipo == null || tipo.trim().isEmpty()) {
                 tipo = "*/*";
             }
-
             Intent abrir = new Intent(Intent.ACTION_VIEW);
             abrir.setDataAndType(uri, tipo);
             abrir.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
             if (!tentarIniciar(abrir)) {
                 mostrarToast("Não encontrei um aplicativo para abrir este arquivo.");
             }
@@ -979,62 +1153,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void mostrarMenuAutomatico() {
-        String[] opcoes = {
-                "Programar backup de segurança",
-                "Organizar meu dia com o MiMo",
-                "Configurar Radar MiMo"
-        };
-
-        new AlertDialog.Builder(this)
-                .setTitle("Automático")
-                .setItems(opcoes, (dialog, which) -> {
-                    if (which == 0) {
-                        abrirTela(SettingsActivity.class);
-                        mostrarToast("No cartão Proteção dos seus dados, toque em Programar.");
-                    } else if (which == 1) {
-                        abrirChat("Me ajude a organizar meu dia e criar uma rotina prática.");
-                    } else if (which == 2) {
-                        abrirRadar();
-                    }
-                })
-                .setNegativeButton("Fechar", null)
-                .show();
-    }
-
     // ==================== MENU INFERIOR ====================
 
-    /**
-     * Reaproveita o NavBarHelper quando ele existe no projeto.
-     * A ligacao por reflexao evita que esta tela dependa de uma nova
-     * referencia de compilacao para um layout que nao foi alterado.
-     */
     private void configurarMenuInferior() {
         View barra = findViewById(R.id.navBar);
         if (barra == null) {
             return;
         }
-
         try {
             Class<?> tipo = Class.forName("com.supermimo.app.NavBarHelper");
             Object valorAba = null;
-
             try {
                 valorAba = tipo.getField("TAB_HOME").get(null);
             } catch (Exception ignored) {
             }
-
             for (java.lang.reflect.Constructor<?> construtor : tipo.getConstructors()) {
                 Class<?>[] parametros = construtor.getParameterTypes();
-
                 if (parametros.length != 3
                         || !parametros[0].isInstance(this)
                         || !parametros[1].isInstance(barra)) {
                     continue;
                 }
-
                 Object terceiro;
-
                 if (parametros[2] == int.class) {
                     terceiro = valorAba instanceof Integer ? valorAba : 0;
                 } else if (valorAba != null && parametros[2].isInstance(valorAba)) {
@@ -1042,68 +1182,10 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     continue;
                 }
-
                 construtor.newInstance(this, barra, terceiro);
                 return;
             }
         } catch (Exception ignored) {
-        }
-
-        ligarMenuInferiorAlternativo(barra);
-    }
-
-    private void ligarMenuInferiorAlternativo(View barra) {
-        ligarPrimeiroItem(
-                barra,
-                new String[]{"navHome", "btnNavHome", "tabHome", "nav_inicio"},
-                null
-        );
-
-        ligarPrimeiroItem(
-                barra,
-                new String[]{"navChat", "btnNavChat", "tabChat", "nav_conversas"},
-                ChatActivity.class
-        );
-
-        ligarPrimeiroItem(
-                barra,
-                new String[]{"navSpaces", "btnNavSpaces", "tabSpaces", "nav_espacos"},
-                SpacesActivity.class
-        );
-
-        ligarPrimeiroItem(
-                barra,
-                new String[]{"navRadar", "btnNavRadar", "tabRadar", "nav_radar"},
-                HistoryActivity.class
-        );
-
-        ligarPrimeiroItem(
-                barra,
-                new String[]{"navSettings", "btnNavSettings", "tabSettings", "nav_ajustes"},
-                SettingsActivity.class
-        );
-    }
-
-    private void ligarPrimeiroItem(View barra, String[] nomesDosIds, Class<?> destino) {
-        for (String nome : nomesDosIds) {
-            int id = getResources().getIdentifier(nome, "id", getPackageName());
-            if (id == 0) {
-                continue;
-            }
-
-            View item = barra.findViewById(id);
-            if (item == null) {
-                continue;
-            }
-
-            if (destino == null) {
-                item.setOnClickListener(v -> {
-                    // Ja estamos no painel inicial.
-                });
-            } else {
-                item.setOnClickListener(v -> abrirTela(destino));
-            }
-            return;
         }
     }
 
@@ -1111,11 +1193,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void abrirChat(String prompt) {
         Intent intent = new Intent(this, ChatActivity.class);
-
         if (prompt != null && !prompt.trim().isEmpty()) {
             intent.putExtra(EXTRA_PROMPT, prompt);
         }
-
         if (!tentarIniciar(intent)) {
             mostrarToast("Não consegui abrir a conversa agora.");
         }
@@ -1142,6 +1222,10 @@ public class MainActivity extends AppCompatActivity {
         Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show();
     }
 
+    private int dp(int valor) {
+        return Math.round(valor * getResources().getDisplayMetrics().density);
+    }
+
     private String hora(long instante) {
         return new SimpleDateFormat("HH:mm", PT_BR).format(new Date(instante));
     }
@@ -1161,7 +1245,6 @@ public class MainActivity extends AppCompatActivity {
         Calendar b = Calendar.getInstance();
         a.setTimeInMillis(primeiro);
         b.setTimeInMillis(segundo);
-
         return a.get(Calendar.YEAR) == b.get(Calendar.YEAR)
                 && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR);
     }
@@ -1177,14 +1260,7 @@ public class MainActivity extends AppCompatActivity {
         Calendar hoje = Calendar.getInstance();
         Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
         utc.clear();
-
-        utc.set(
-                hoje.get(Calendar.YEAR),
-                hoje.get(Calendar.MONTH),
-                hoje.get(Calendar.DAY_OF_MONTH),
-                0, 0, 0
-        );
-
+        utc.set(hoje.get(Calendar.YEAR), hoje.get(Calendar.MONTH), hoje.get(Calendar.DAY_OF_MONTH), 0, 0, 0);
         return utc.getTimeInMillis();
     }
 
