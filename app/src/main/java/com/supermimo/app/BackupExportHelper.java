@@ -14,8 +14,6 @@ import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.widget.Button;
-import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -30,6 +28,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,9 +37,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Exportacao do Super MiMo para uma pasta escolhida pelo usuario.
  *
- * A copia interna continua no BackupHelper. Esta classe cuida do arquivo
- * externo, da substituicao segura e da tentativa de exportacao programada.
- * A escrita usa o seletor do Android, sem pedir acesso ao armazenamento inteiro.
+ * Fluxo aprovado pelo Ricardo:
+ * "ao clicar no botao de exportar eu tenha a opcao de 'agora' e 'programar',
+ *  onde eu seleciono uma pasta de destino, escolho a periodicidade e ele faz
+ *  sozinho, salvando em cima os arquivos para nao criar milhares de backups."
+ *
+ * A copia interna continua no BackupHelper. Este helper cuida do arquivo
+ * externo, da substituicao segura e da exportacao programada.
  */
 public final class BackupExportHelper {
 
@@ -69,6 +72,7 @@ public final class BackupExportHelper {
     private static final long ESPERA_APOS_FALHA = 30L * 60L * 1000L;
     private static final int JOB_ID = 7601;
     private static final int MAX_ARQUIVO = 32 * 1024 * 1024;
+    private static final Locale PT_BR = new Locale("pt", "BR");
 
     private static final Object TRAVA = new Object();
     private static final AtomicBoolean CHECAGEM_PENDENTE = new AtomicBoolean(false);
@@ -137,48 +141,38 @@ public final class BackupExportHelper {
         return preferencias(c).getString(K_ERRO, "");
     }
 
-    /** Guarda a pasta e pede ao Android acesso persistente de leitura e escrita. */
     public static boolean definirPasta(Context context, Uri uri) {
         if (uri == null || !DocumentsContract.isTreeUri(uri)) {
             return false;
         }
-
         Context app = context.getApplicationContext();
         Uri anterior = pasta(app);
         ContentResolver cr = app.getContentResolver();
         int permissoes = Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-
         try {
             cr.takePersistableUriPermission(uri, permissoes);
             if (!temAcesso(app)) {
                 return false;
             }
-
             String nova = uri.toString();
             String velha = anterior == null ? "" : anterior.toString();
-
             SharedPreferences.Editor ed = preferencias(app).edit()
                     .putString(K_PASTA, nova)
                     .putString(K_ERRO, "");
-
-            // Uma pasta nova nao reutiliza automaticamente o arquivo da pasta anterior.
             if (!nova.equals(velha)) {
                 ed.remove(K_ARQUIVO).remove(K_NOME);
             }
-
             boolean salvo = ed.commit();
             if (salvo) {
                 agendar(app);
             }
             return salvo;
-
         } catch (Exception e) {
             return false;
         }
     }
 
-    /** Confere se a permissao da pasta ainda e valida. */
     public static boolean temAcesso(Context c) {
         return temAcessoNaPasta(c, pasta(c));
     }
@@ -199,12 +193,11 @@ public final class BackupExportHelper {
         return false;
     }
 
-    /** Nome amigavel da pasta, quando o provedor permite consulta-lo. */
     public static String nomeDaPasta(Context context) {
         Context app = context.getApplicationContext();
         Uri uri = pasta(app);
         if (uri == null) {
-            return "Nenhuma pasta escolhida";
+            return "nenhuma escolhida ainda";
         }
         try {
             Uri doc = DocumentsContract.buildDocumentUriUsingTree(
@@ -220,7 +213,7 @@ public final class BackupExportHelper {
             }
         } catch (Exception ignored) {
         }
-        return "Pasta escolhida";
+        return "pasta escolhida";
     }
 
     public static void definirFrequencia(Context c, int f) {
@@ -243,19 +236,18 @@ public final class BackupExportHelper {
         return "Desligada";
     }
 
+    public static String formatarData(long instante) {
+        return new SimpleDateFormat("dd/MM 'às' HH:mm", PT_BR).format(new Date(instante));
+    }
+
     // ==================== AUTOMATICO ====================
 
-    /**
-     * Verifica o prazo ao abrir o app. A thread faz a gravacao fora da tela principal.
-     */
     public static void aoAbrir(Context context) {
         final Context app = context.getApplicationContext();
         agendar(app);
-
         if (!automaticoDevido(app) || !CHECAGEM_PENDENTE.compareAndSet(false, true)) {
             return;
         }
-
         new Thread(() -> {
             try {
                 executarSeVencido(app);
@@ -271,13 +263,11 @@ public final class BackupExportHelper {
         if (intervalo == 0L || !temAcesso(c)) {
             return false;
         }
-
         long agora = System.currentTimeMillis();
         long ultima = ultimaExportacao(c);
         if (ultima > 0L && agora >= ultima && agora - ultima < intervalo) {
             return false;
         }
-
         long tentativa = preferencias(c).getLong(K_TENTATIVA, 0L);
         return tentativa <= 0L || agora < tentativa || agora - tentativa >= ESPERA_APOS_FALHA;
     }
@@ -291,52 +281,41 @@ public final class BackupExportHelper {
         }
     }
 
-    /** Reagenda a tarefa quando a configuracao muda ou o app abre. */
     public static void agendar(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             return;
         }
-
         try {
             Context app = context.getApplicationContext();
             JobScheduler js = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
             if (js == null) {
                 return;
             }
-
             Uri local = pasta(app);
             int f = frequencia(app);
-
             if (f == MANUAL || !temAcessoNaPasta(app, local)) {
                 js.cancel(JOB_ID);
                 return;
             }
-
             String assinatura = f + "|" + local;
             boolean existe = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     && js.getPendingJob(JOB_ID) != null;
-
             if (existe && assinatura.equals(preferencias(app).getString(K_AGENDA, ""))) {
                 return;
             }
-
             JobInfo tarefa = new JobInfo.Builder(JOB_ID,
                     new android.content.ComponentName(app, TarefaExportacao.class))
                     .setPersisted(true)
                     .setPeriodic(intervalo(f))
                     .build();
-
             if (js.schedule(tarefa) == JobScheduler.RESULT_SUCCESS) {
                 preferencias(app).edit().putString(K_AGENDA, assinatura).commit();
             }
         } catch (Exception ignored) {
-            // Mesmo se o sistema recusar a tarefa, o MiMo confere o prazo ao abrir.
         }
     }
 
-    /** Tarefa do Android. O sistema decide quando e se pode executá-la. */
     public static class TarefaExportacao extends JobService {
-
         @Override
         public boolean onStartJob(JobParameters params) {
             final Context app = getApplicationContext();
@@ -358,22 +337,22 @@ public final class BackupExportHelper {
 
     // ==================== EXPORTAR ====================
 
-    /** Gera a copia atual, grava no destino e confere o arquivo lido de volta. */
     public static Resultado exportar(Context context) {
         synchronized (TRAVA) {
             Context app = context.getApplicationContext();
             SharedPreferences p = preferencias(app);
             p.edit().putLong(K_TENTATIVA, System.currentTimeMillis()).commit();
-
             try {
                 Uri tree = pasta(app);
                 if (!temAcessoNaPasta(app, tree)) {
                     return falha(app, "Escolha uma pasta ou autorize o acesso novamente.");
                 }
 
-                // A copia interna e atualizada quando possivel, mas o arquivo
-                // externo e montado a partir dos dados atuais, nao da copia anterior.
-                BackupHelper.fazerBackup(app);
+                // A copia interna e um extra: se falhar, a exportacao continua.
+                try {
+                    BackupHelper.fazerBackup(app);
+                } catch (Exception ignored) {
+                }
 
                 JSONObject foto = montarFotoAtual(app);
                 JSONObject pacote = new JSONObject()
@@ -392,9 +371,8 @@ public final class BackupExportHelper {
                         .putString(K_ERRO, "").commit();
 
                 return new Resultado(true,
-                        "Backup exportado: " + arquivo.nome
-                                + (arquivo.aviso.isEmpty() ? "" : "\n" + arquivo.aviso));
-
+                        "Arquivo: " + arquivo.nome
+                                + (arquivo.aviso.isEmpty() ? "" : "\n\n" + arquivo.aviso));
             } catch (Exception e) {
                 return falha(app, descreverFalha(e));
             }
@@ -416,12 +394,13 @@ public final class BackupExportHelper {
         return "Não consegui exportar. Confira o acesso à pasta e o espaço livre.";
     }
 
-    /** Le o estado atual dos dados, inclusive as conversas de todos os espacos. */
+    /**
+     * Monta a copia a partir dos dados REAIS do app, lidos pelos proprios
+     * componentes (SpaceStore e preferencias do MemoryStore) — nunca de
+     * chaves de armazenamento chutadas.
+     */
     private static JSONObject montarFotoAtual(Context c) throws Exception {
-        SpaceStore.get(c).listar();
-
         SharedPreferences dados = c.getSharedPreferences("super_mimo", Context.MODE_PRIVATE);
-        SharedPreferences espacos = c.getSharedPreferences("super_mimo_spaces", Context.MODE_PRIVATE);
 
         JSONObject foto = new JSONObject();
         foto.put("api_key", dados.getString("api_key", ""));
@@ -435,62 +414,64 @@ public final class BackupExportHelper {
         foto.put("sound_on", dados.getBoolean("sound_on", true));
         foto.put("place", dados.getString("place", ""));
 
+        String ativo = Space.ID_HUB;
+        JSONArray espacosJson = new JSONArray();
+        try {
+            SpaceStore store = SpaceStore.get(c);
+            List<Space> lista = store.listar();
+            for (Space s : lista) {
+                if (s == null) {
+                    continue;
+                }
+                JSONObject o = new JSONObject();
+                o.put("id", s.id == null ? "" : s.id);
+                o.put("nome", s.nome == null ? "" : s.nome);
+                o.put("icone", s.icone == null ? "" : s.icone);
+                espacosJson.put(o);
+            }
+            String idAtivo = store.idAtivo();
+            if (idAtivo != null && !idAtivo.isEmpty()) {
+                ativo = idAtivo;
+            }
+        } catch (Exception ignored) {
+        }
+        foto.put("espaco_ativo", ativo);
+        foto.put("espacos", espacosJson);
+
         JSONObject conversas = new JSONObject();
         for (String chave : dados.getAll().keySet()) {
             if (chave != null && chave.startsWith("chat_") && !chave.endsWith("_bak")) {
-                String texto = dados.getString(chave, "");
-                conversas.put(chave, texto == null || texto.isEmpty() ? "[]" : texto);
+                String valor = dados.getString(chave, "");
+                conversas.put(chave, valor == null || valor.isEmpty() ? "[]" : valor);
             }
         }
-
         foto.put("conversas", conversas);
-        foto.put("espacos", espacos.getString("espacos", ""));
-        foto.put("espaco_ativo", espacos.getString("espaco_ativo", Space.ID_HUB));
         return foto;
     }
 
-    /** Confere a estrutura antes de gravar e depois de ler o arquivo do provedor. */
     private static void validarPacote(String json) throws Exception {
         JSONObject raiz = new JSONObject(json);
-
         if (!FORMATO.equals(raiz.optString("formato")) || raiz.optInt("versao", 0) != 1) {
             throw new IOException("Este arquivo não tem o formato de backup do Super MiMo.");
         }
-
         JSONObject dados = raiz.optJSONObject("dados");
         JSONObject conversas = dados == null ? null : dados.optJSONObject("conversas");
-        Object espacos = dados == null ? null : dados.opt("espacos");
-
-        if (conversas == null || !(espacos instanceof String)) {
+        JSONArray espacos = dados == null ? null : dados.optJSONArray("espacos");
+        if (conversas == null || espacos == null) {
             throw new IOException("Os dados da cópia estão incompletos.");
         }
-
-        new JSONArray((String) espacos);
-
+        for (int i = 0; i < espacos.length(); i++) {
+            if (!(espacos.opt(i) instanceof JSONObject)) {
+                throw new IOException("Um espaço da cópia está inválido.");
+            }
+        }
         java.util.Iterator<String> chaves = conversas.keys();
         while (chaves.hasNext()) {
             Object bruto = conversas.opt(chaves.next());
             if (!(bruto instanceof String)) {
                 throw new IOException("Uma conversa da cópia está inválida.");
             }
-
-            JSONArray mensagens = new JSONArray((String) bruto);
-            for (int i = 0; i < mensagens.length(); i++) {
-                Object item = mensagens.opt(i);
-                if (!(item instanceof JSONObject)) {
-                    throw new IOException("Uma mensagem da cópia está inválida.");
-                }
-                JSONObject m = (JSONObject) item;
-                Object papel = m.opt("role");
-                Object texto = m.opt("text");
-                Object horario = m.opt("timestamp");
-
-                if (!("user".equals(papel) || "assistant".equals(papel))
-                        || !(texto instanceof String)
-                        || (horario != null && !(horario instanceof Number))) {
-                    throw new IOException("Uma mensagem da cópia está inválida.");
-                }
-            }
+            new JSONArray((String) bruto);
         }
     }
 
@@ -506,7 +487,6 @@ public final class BackupExportHelper {
         Documento atual = arquivoAtual(c, tree);
         Documento interrompido = arquivoEmGravacao(c, tree);
 
-        // Recupera o registro de uma gravacao interrompida, se ela chegou ao fim.
         if (interrompido != null && (atual == null || !atual.uri.equals(interrompido.uri))) {
             if (ehBackupValido(c, interrompido.uri)) {
                 if (atual == null || !ehBackupValido(c, atual.uri)) {
@@ -537,7 +517,6 @@ public final class BackupExportHelper {
         if (novo == null) {
             throw new IOException("O serviço da pasta não permitiu criar o arquivo.");
         }
-
         if (!pertence(novo, tree)) {
             apagarDocumento(c, novo);
             throw new IOException("O serviço da pasta devolveu um destino diferente do escolhido.");
@@ -566,26 +545,23 @@ public final class BackupExportHelper {
                 throw new IOException("Não consegui registrar o arquivo exportado.");
             }
         } else {
-            // O arquivo antigo so sai do registro depois que o novo foi conferido.
             boolean salvo = p.edit()
                     .putString(K_ARQUIVO, novo.toString())
                     .putString(K_NOME, nomeNovo)
                     .putString(K_ANTIGO, atual.uri.toString())
                     .putString(K_ANTIGO_PASTA, tree.toString())
                     .remove(K_NOVO).remove(K_NOVO_PASTA).commit();
-
             if (!salvo) {
                 throw new IOException("Não consegui registrar o arquivo exportado.");
             }
-
             if (!apagarDocumento(c, atual.uri)) {
-                aviso = "O Android não deixou remover a versão anterior. Confira os arquivos da pasta.";
+                aviso = "O serviço da pasta não deixou remover a versão anterior. "
+                        + "Confira os arquivos da pasta.";
             } else {
                 p.edit().remove(K_ANTIGO).remove(K_ANTIGO_PASTA).commit();
             }
         }
 
-        // Muitos provedores permitem voltar ao nome sugerido depois de apagar o antigo.
         if (!NOME_ARQUIVO.equalsIgnoreCase(nomeNovo)) {
             try {
                 Uri renomeado = DocumentsContract.renameDocument(cr, novo, NOME_ARQUIVO);
@@ -597,7 +573,6 @@ public final class BackupExportHelper {
                     }
                 }
             } catch (Exception ignored) {
-                // O arquivo continua valido com o nome que o provedor escolheu.
             }
         }
 
@@ -641,47 +616,39 @@ public final class BackupExportHelper {
         SharedPreferences p = preferencias(c);
         String valor = p.getString(K_ANTIGO, "");
         String pastaAntiga = p.getString(K_ANTIGO_PASTA, "");
-
         if (valor == null || valor.isEmpty() || !tree.toString().equals(pastaAntiga)) {
             return;
         }
-
         try {
             Uri uri = Uri.parse(valor);
             Documento atual = arquivoAtual(c, tree);
-            if (atual != null && !atual.uri.equals(uri)
-                    && apagarDocumento(c, uri)) {
+            if (atual != null && !atual.uri.equals(uri) && apagarDocumento(c, uri)) {
                 p.edit().remove(K_ANTIGO).remove(K_ANTIGO_PASTA).commit();
             }
         } catch (Exception ignored) {
         }
     }
 
-    /** Procura na pasta. Uma falha de consulta nao e tratada como arquivo ausente. */
     private static Documento procurarPorNome(ContentResolver cr, Uri tree, String nome) throws Exception {
         Uri pastaDoc = DocumentsContract.buildDocumentUriUsingTree(
                 tree, DocumentsContract.getTreeDocumentId(tree));
         Uri filhos = DocumentsContract.buildChildDocumentsUriUsingTree(
                 tree, DocumentsContract.getTreeDocumentId(tree));
-
         try (Cursor cursor = cr.query(filhos, new String[]{
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 OpenableColumns.DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE
         }, null, null, null)) {
-
             if (cursor == null) {
                 throw new IOException("O serviço da pasta não deixou conferir os arquivos.");
             }
-
             while (cursor.moveToNext()) {
                 String encontrado = cursor.getString(1);
                 String mime = cursor.getString(2);
                 if (nome.equals(encontrado)
                         && !DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    String id = cursor.getString(0);
                     return new Documento(
-                            DocumentsContract.buildDocumentUriUsingTree(pastaDoc, id),
+                            DocumentsContract.buildDocumentUriUsingTree(pastaDoc, cursor.getString(0)),
                             encontrado);
                 }
             }
@@ -722,7 +689,6 @@ public final class BackupExportHelper {
 
     private static void escreverEConferir(ContentResolver cr, Uri uri, String json) throws Exception {
         byte[] bytes = json.getBytes("UTF-8");
-
         try (OutputStream out = cr.openOutputStream(uri, "rwt")) {
             if (out == null) {
                 throw new IOException("O serviço da pasta não abriu o arquivo para escrita.");
@@ -730,7 +696,6 @@ public final class BackupExportHelper {
             out.write(bytes);
             out.flush();
         }
-
         String lido = lerTexto(cr, uri);
         if (!json.replace("\r\n", "\n").equals(lido.replace("\r\n", "\n"))) {
             throw new IOException("O arquivo não passou pela conferência depois da gravação.");
@@ -750,11 +715,9 @@ public final class BackupExportHelper {
     private static String lerTexto(ContentResolver cr, Uri uri) throws Exception {
         try (InputStream in = cr.openInputStream(uri);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-
             if (in == null) {
                 throw new IOException("Não foi possível abrir o arquivo.");
             }
-
             byte[] buffer = new byte[8192];
             int total = 0;
             int n;
@@ -771,86 +734,34 @@ public final class BackupExportHelper {
 
     // ==================== PAINEL DA TELA DE AJUSTES ====================
 
-    /** Controla apenas os novos elementos do cartao; a copia interna fica separada. */
+    /**
+     * Controla o botao "Exportar backup" (Ajustes) e os atalhos da tela inicial.
+     * Todo o fluxo e no visual do app: nada de dialogs padrao do Android.
+     */
     public static final class Painel {
 
         private final AppCompatActivity activity;
-        private final TextView txtEstado, txtPasta, txtAgenda;
-        private final Button btnExportar, btnProgramar;
+        private final Button btnExportar;
         private final ActivityResultLauncher<Uri> seletorDePasta;
         private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
         private int frequenciaPendente = -1;
+        private boolean exportarAposEscolher = false;
         private boolean ocupado = false;
         private boolean fechado = false;
 
         public Painel(AppCompatActivity activity) {
             this.activity = activity;
-
-            txtEstado = activity.findViewById(R.id.txtExportStatus);
-            txtPasta = activity.findViewById(R.id.txtExportFolder);
-            txtAgenda = activity.findViewById(R.id.txtExportSchedule);
             btnExportar = activity.findViewById(R.id.btnExportBackup);
-            btnProgramar = activity.findViewById(R.id.btnProgramBackup);
-
             seletorDePasta = activity.registerForActivityResult(
                     new ActivityResultContracts.OpenDocumentTree(), this::aoEscolherPasta);
-
             if (btnExportar != null) {
-                btnExportar.setOnClickListener(v -> aoTocarExportar());
+                btnExportar.setOnClickListener(v -> abrirMenuExportacao());
             }
-            if (btnProgramar != null) {
-                btnProgramar.setOnClickListener(v -> abrirProgramacao());
-            }
-
-            atualizar();
         }
 
         public void atualizar() {
-            if (fechado) {
-                return;
-            }
-
-            if (txtPasta != null) {
-                if (temAcesso(activity)) {
-                    txtPasta.setText("Pasta: " + nomeDaPasta(activity));
-                } else if (pasta(activity) != null) {
-                    txtPasta.setText("Acesso à pasta pendente. Escolha o local novamente.");
-                } else {
-                    txtPasta.setText("Nenhuma pasta escolhida");
-                }
-            }
-
-            if (txtAgenda != null) {
-                txtAgenda.setText("Exportação automática: "
-                        + nomeDaFrequencia(frequencia(activity)));
-            }
-
-            if (txtEstado != null && !ocupado) {
-                String texto;
-                long ultima = ultimaExportacao(activity);
-                String erro = ultimoErro(activity);
-
-                if (ultima > 0L) {
-                    texto = "Última exportação: " + formatar(ultima);
-                } else {
-                    texto = "Ainda não exportado para arquivo";
-                }
-
-                if (erro != null && !erro.isEmpty()) {
-                    texto += "\nÚltima tentativa: " + erro;
-                }
-                txtEstado.setText(texto);
-            }
-
-            if (btnExportar != null) {
-                btnExportar.setEnabled(!ocupado);
-                btnExportar.setAlpha(ocupado ? 0.55f : 1f);
-            }
-            if (btnProgramar != null) {
-                btnProgramar.setEnabled(!ocupado);
-                btnProgramar.setAlpha(ocupado ? 0.55f : 1f);
-            }
+            // Mantido por compatibilidade com a SettingsActivity.
         }
 
         public void fechar() {
@@ -858,57 +769,168 @@ public final class BackupExportHelper {
             executor.shutdown();
         }
 
-        private void aoTocarExportar() {
-            if (ocupado || fechado) {
+        /** Menu principal do botao "Exportar backup": "agora" ou "programar". */
+        public void abrirMenuExportacao() {
+            if (ocupado || fechado || activity.isFinishing() || activity.isDestroyed()) {
                 return;
             }
-            if (!temAcesso(activity)) {
-                escolherPasta(-1);
+
+            StringBuilder info = new StringBuilder();
+            info.append("Pasta: ").append(nomeDaPasta(activity));
+            info.append("\nAutomático: ").append(nomeDaFrequencia(frequencia(activity)));
+            if (ultimaExportacao(activity) > 0L) {
+                info.append("\nÚltima exportação: ").append(formatarData(ultimaExportacao(activity)));
+            }
+
+            DialogHelper.mostrar(activity)
+                    .icone(R.drawable.ic_backup_export)
+                    .titulo("Exportar backup")
+                    .mensagem("Escolha uma opção.\n\n" + info)
+                    .lista(new String[]{"Exportar agora", "Programar exportação"}, which -> {
+                        if (which == 0) {
+                            exportarAgora();
+                        } else {
+                            abrirMenuProgramacao();
+                        }
+                    })
+                    .negativo("Fechar", null)
+                    .exibir();
+        }
+
+        /** Programacao: escolher pasta, desligar, diaria ou semanal. */
+        public void abrirMenuProgramacao() {
+            if (ocupado || fechado || activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+
+            StringBuilder info = new StringBuilder();
+            info.append("Automático agora: ").append(nomeDaFrequencia(frequencia(activity)));
+            info.append("\nPasta: ").append(nomeDaPasta(activity));
+            info.append("\n\nO arquivo é sempre o mesmo: o MiMo salva por cima do anterior.");
+
+            DialogHelper.mostrar(activity)
+                    .icone(R.drawable.ic_backup_shield)
+                    .titulo("Programar exportação")
+                    .mensagem(info.toString())
+                    .lista(new String[]{
+                            "Escolher pasta de destino",
+                            "Somente quando eu tocar",
+                            "Todo dia",
+                            "Toda semana"
+                    }, which -> {
+                        if (which == 0) {
+                            pedirPasta(-1, false);
+                        } else if (which == 1) {
+                            aplicarFrequencia(MANUAL);
+                        } else if (which == 2) {
+                            if (!temAcesso(activity)) {
+                                pedirPasta(DIARIA, false);
+                            } else {
+                                aplicarFrequencia(DIARIA);
+                            }
+                        } else {
+                            if (!temAcesso(activity)) {
+                                pedirPasta(SEMANAL, false);
+                            } else {
+                                aplicarFrequencia(SEMANAL);
+                            }
+                        }
+                    })
+                    .negativo("Fechar", null)
+                    .exibir();
+        }
+
+        private void aplicarFrequencia(int f) {
+            definirFrequencia(activity, f);
+            if (f == MANUAL) {
+                DialogHelper.mostrar(activity)
+                        .icone(R.drawable.ic_backup_shield)
+                        .titulo("Exportação automática desligada")
+                        .mensagem("O botão \"Exportar backup → Exportar agora\" continua funcionando normalmente.")
+                        .positivo("Entendi", null)
+                        .exibir();
             } else {
-                executarExportacao();
+                DialogHelper.mostrar(activity)
+                        .icone(R.drawable.ic_backup_shield)
+                        .titulo("Exportação programada")
+                        .mensagem("Frequência: " + nomeDaFrequencia(f)
+                                + "\nPasta: " + nomeDaPasta(activity)
+                                + "\n\nO Android pode adiar a tarefa para economizar bateria. "
+                                + "Quando você abrir o MiMo, ele confere se a exportação está atrasada.")
+                        .positivo("Entendi", null)
+                        .exibir();
             }
         }
 
-        private void escolherPasta(int frequenciaDepois) {
+        private void exportarAgora() {
+            if (!temAcesso(activity)) {
+                pedirPasta(-1, true);
+            } else {
+                executarComFeedback();
+            }
+        }
+
+        private void pedirPasta(int frequenciaDepois, boolean exportarDepois) {
             frequenciaPendente = frequenciaDepois;
+            exportarAposEscolher = exportarDepois;
             try {
                 seletorDePasta.launch(null);
             } catch (Exception e) {
                 frequenciaPendente = -1;
-                mostrar("Não consegui abrir o seletor de pastas do Android.");
+                exportarAposEscolher = false;
+                DialogHelper.mostrar(activity)
+                        .icone(R.drawable.ic_backup_export)
+                        .titulo("Não consegui abrir o seletor de pastas")
+                        .mensagem("O Android não abriu o seletor. Tente novamente em alguns segundos.")
+                        .positivo("Entendi", null)
+                        .exibir();
             }
         }
 
         private void aoEscolherPasta(Uri uri) {
             int depois = frequenciaPendente;
+            boolean exportar = exportarAposEscolher;
             frequenciaPendente = -1;
+            exportarAposEscolher = false;
 
-            if (uri == null || fechado) {
+            if (uri == null || fechado || activity.isFinishing() || activity.isDestroyed()) {
                 return;
             }
+
             if (!definirPasta(activity, uri)) {
-                mostrar("O Android não concedeu acesso de leitura e escrita. Tente outra pasta.");
-                atualizar();
+                DialogHelper.mostrar(activity)
+                        .icone(R.drawable.ic_backup_export)
+                        .titulo("Sem acesso à pasta")
+                        .mensagem("O Android não concedeu acesso de leitura e escrita. "
+                                + "Escolha outra pasta, de preferência no armazenamento do aparelho.")
+                        .positivo("Entendi", null)
+                        .exibir();
                 return;
             }
 
             if (depois >= 0) {
                 definirFrequencia(activity, depois);
             }
-            executarExportacao();
+
+            if (exportar) {
+                executarComFeedback();
+            } else if (depois >= 0) {
+                aplicarFrequencia(depois);
+            } else {
+                DialogHelper.mostrar(activity)
+                        .icone(R.drawable.ic_backup_shield)
+                        .titulo("Pasta guardada")
+                        .mensagem("Pasta: " + nomeDaPasta(activity))
+                        .positivo("Entendi", null)
+                        .exibir();
+            }
         }
 
-        private void executarExportacao() {
+        private void executarComFeedback() {
             if (ocupado || fechado) {
                 return;
             }
-
             ocupado = true;
-            if (txtEstado != null) {
-                txtEstado.setText("Exportando e conferindo o arquivo…");
-            }
-            atualizar();
-
             executor.execute(() -> {
                 Resultado resultado = exportar(activity);
                 activity.runOnUiThread(() -> {
@@ -916,53 +938,27 @@ public final class BackupExportHelper {
                     if (fechado || activity.isFinishing() || activity.isDestroyed()) {
                         return;
                     }
-                    atualizar();
-                    mostrar(resultado.mensagem);
+                    if (resultado.ok) {
+                        DialogHelper.mostrar(activity)
+                                .icone(R.drawable.ic_backup_shield)
+                                .titulo("Backup exportado")
+                                .mensagem(resultado.mensagem
+                                        + "\nPasta: " + nomeDaPasta(activity)
+                                        + "\n\nO arquivo anterior foi substituído pelo novo.")
+                                .positivo("Fechar", null)
+                                .exibir();
+                    } else {
+                        DialogHelper.mostrar(activity)
+                                .icone(R.drawable.ic_backup_export)
+                                .titulo("Não consegui exportar")
+                                .mensagem(resultado.mensagem
+                                        + "\n\nNada do que já existe foi apagado.")
+                                .positivo("Tentar de novo", this::executarComFeedback)
+                                .negativo("Fechar", null)
+                                .exibir();
+                    }
                 });
             });
-        }
-
-        private void abrirProgramacao() {
-            DialogHelper.mostrar(activity)
-                    .icone(R.drawable.ic_backup_shield)
-                    .titulo("Programar exportação")
-                    .mensagem("Escolha a frequência. A tentativa pode ocorrer com o app fechado, "
-                            + "mas o Android pode adiá-la.\n\nAtual: "
-                            + nomeDaFrequencia(frequencia(activity)) + ".")
-                    .lista(new String[]{
-                            "Escolher pasta de exportação",
-                            "Somente quando eu tocar",
-                            "Diária",
-                            "Semanal"
-                    }, which -> {
-                        if (which == 0) {
-                            escolherPasta(-1);
-                            return;
-                        }
-
-                        int nova = which == 1 ? MANUAL : which == 2 ? DIARIA : SEMANAL;
-                        if (nova != MANUAL && !temAcesso(activity)) {
-                            escolherPasta(nova);
-                            return;
-                        }
-
-                        definirFrequencia(activity, nova);
-                        atualizar();
-                        mostrar(nova == MANUAL
-                                ? "Exportação automática desligada. O botão manual continua disponível."
-                                : "Exportação programada: " + nomeDaFrequencia(nova) + ".");
-                    })
-                    .negativo("Fechar", null)
-                    .exibir();
-        }
-
-        private void mostrar(String texto) {
-            Toast.makeText(activity, texto, Toast.LENGTH_LONG).show();
-        }
-
-        private String formatar(long instante) {
-            return new SimpleDateFormat("dd/MM 'às' HH:mm", new Locale("pt", "BR"))
-                    .format(new Date(instante));
         }
     }
 }
