@@ -1,57 +1,89 @@
 package com.supermimo.app;
 
-import android.graphics.Typeface;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Busca nas conversas do Super MiMo.
- * Identidade Blue Dark: icones monocromaticos, sem emojis coloridos.
- * Os cartoes de resultado sao montados aqui mesmo, sem depender de outros
- * arquivos de layout — assim o build nunca quebra por causa de um id faltando.
+ * Super MiMo — Tela de Busca.
+ *
+ * Procura em todas as conversas de todos os espacos.
+ * Os identificadores deste arquivo combinam exatamente com o
+ * activity_search.xml, para nunca mais dessincronizar.
  */
 public class SearchActivity extends AppCompatActivity {
 
-    private MemoryStore store;
+    /** Um resultado encontrado na busca. */
+    public static class Resultado {
+        public String espacoId;
+        public String espacoNome;
+        public String espacoIcone;
+        public String papel;
+        public String texto;
+        public int indice;
+        public String quando;
+
+        public Resultado(String espacoId, String espacoNome, String espacoIcone,
+                         String papel, String texto, int indice, String quando) {
+            this.espacoId = espacoId;
+            this.espacoNome = espacoNome;
+            this.espacoIcone = espacoIcone;
+            this.papel = papel;
+            this.texto = texto;
+            this.indice = indice;
+            this.quando = quando;
+        }
+    }
+
     private EditText edtSearch;
-    private TextView txtResultCount;
-    private LinearLayout listResults;
+    private TextView txtResultCount, txtEmpty;
+    private RecyclerView listResults;
     private ImageView btnClear;
+
+    private SpaceStore spaceStore;
+    private SearchResultAdapter adapter;
+    private final List<Resultado> resultados = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_search);
 
-        store = new MemoryStore(this);
+        spaceStore = SpaceStore.get(this);
 
         edtSearch = findViewById(R.id.edtSearch);
         txtResultCount = findViewById(R.id.txtResultCount);
+        txtEmpty = findViewById(R.id.txtEmpty);
         listResults = findViewById(R.id.listResults);
         btnClear = findViewById(R.id.btnClearSearch);
-        ImageView btnBack = findViewById(R.id.btnSearchBack);
 
-        btnBack.setOnClickListener(v -> finish());
-        btnClear.setOnClickListener(v -> edtSearch.setText(""));
+        ImageView btnBack = findViewById(R.id.btnBackSearch);
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
+
+        adapter = new SearchResultAdapter(resultados, this::abrirResultado);
+        listResults.setLayoutManager(new LinearLayoutManager(this));
+        listResults.setAdapter(adapter);
+
+        if (btnClear != null) {
+            btnClear.setOnClickListener(v -> edtSearch.setText(""));
+        }
 
         edtSearch.addTextChangedListener(new TextWatcher() {
             @Override
@@ -60,7 +92,7 @@ public class SearchActivity extends AppCompatActivity {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                search(s.toString());
+                buscar(s == null ? "" : s.toString());
             }
 
             @Override
@@ -68,216 +100,108 @@ public class SearchActivity extends AppCompatActivity {
             }
         });
 
-        showInitialHint();
         edtSearch.requestFocus();
+        mostrarVazio("Digite algo para buscar nas suas conversas");
     }
 
     // ==================== BUSCA ====================
 
-    private void search(String rawTerm) {
-        listResults.removeAllViews();
+    private void buscar(String termo) {
+        resultados.clear();
 
-        String term = rawTerm == null ? "" : rawTerm.trim();
+        if (btnClear != null) {
+            btnClear.setVisibility(termo.trim().isEmpty() ? View.GONE : View.VISIBLE);
+        }
 
-        if (term.isEmpty()) {
-            btnClear.setVisibility(View.GONE);
-            showInitialHint();
+        String busca = normalizar(termo.trim());
+
+        if (busca.isEmpty()) {
+            adapter.notifyDataSetChanged();
+            txtResultCount.setText("");
+            mostrarVazio("Digite algo para buscar nas suas conversas");
             return;
         }
 
-        btnClear.setVisibility(View.VISIBLE);
+        String carimbo = new SimpleDateFormat("dd/MM/yyyy", new Locale("pt", "BR"))
+                .format(new Date());
 
-        List<MemoryStore.ChatMessage> all;
         try {
-            all = store.loadChat();
-        } catch (Exception e) {
-            all = null;
-        }
+            List<Space> espacos = spaceStore.listar();
+            String ativoId = spaceStore.idAtivo();
 
-        if (all == null || all.isEmpty()) {
-            txtResultCount.setText("Nenhum resultado para \"" + term + "\"");
-            addEmptyCard("Nenhuma conversa guardada ainda. Volte ao início e vamos começar a nossa história.");
-            return;
-        }
+            for (Space espaco : espacos) {
+                MemoryStore loja = new MemoryStore(this, espaco.id);
+                List<MemoryStore.ChatMessage> mensagens = loja.loadChat();
 
-        Locale ptBr = new Locale("pt", "BR");
-        String lowerTerm = term.toLowerCase(ptBr);
-        int found = 0;
-
-        for (int i = all.size() - 1; i >= 0; i--) {
-            MemoryStore.ChatMessage m = all.get(i);
-            if (m == null || m.text == null) {
-                continue;
-            }
-            if (cleanText(m.text).toLowerCase(ptBr).contains(lowerTerm)) {
-                addResultCard(m, term);
-                found++;
-            }
-        }
-
-        if (found == 0) {
-            txtResultCount.setText("Nenhum resultado para \"" + term + "\"");
-            addEmptyCard("Não encontrei nada com essa palavra. Tente outro termo.");
-        } else {
-            txtResultCount.setText(found + (found == 1 ? " resultado para " : " resultados para ")
-                    + "\"" + term + "\"");
-        }
-    }
-
-    private void showInitialHint() {
-        listResults.removeAllViews();
-        txtResultCount.setText("Digite uma palavra para começar");
-
-        int total = 0;
-        try {
-            List<MemoryStore.ChatMessage> all = store.loadChat();
-            if (all != null) {
-                total = all.size();
+                for (int i = 0; i < mensagens.size(); i++) {
+                    MemoryStore.ChatMessage m = mensagens.get(i);
+                    if (m == null || m.text == null) {
+                        continue;
+                    }
+                    if (normalizar(m.text).contains(busca)) {
+                        resultados.add(new Resultado(
+                                espaco.id,
+                                espaco.nome,
+                                espaco.ehHub() ? "📥" : espaco.icone,
+                                m.role,
+                                m.text,
+                                i,
+                                carimbo));
+                    }
+                }
             }
         } catch (Exception ignored) {
         }
 
-        if (total == 0) {
-            addEmptyCard("Nenhuma conversa guardada ainda. Volte ao início e vamos começar a nossa história.");
+        adapter.notifyDataSetChanged();
+
+        if (resultados.isEmpty()) {
+            txtResultCount.setText("");
+            mostrarVazio("Nada encontrado para \"" + termo.trim() + "\"");
         } else {
-            addEmptyCard("Você tem " + total
-                    + (total == 1 ? " mensagem guardada" : " mensagens guardadas")
-                    + " nas nossas conversas.");
+            txtEmpty.setVisibility(View.GONE);
+            listResults.setVisibility(View.VISIBLE);
+            txtResultCount.setText(resultados.size() == 1
+                    ? "1 resultado encontrado"
+                    : resultados.size() + " resultados encontrados");
         }
     }
 
-    // ==================== MONTAGEM DOS CARTOES ====================
-
-    private void addResultCard(MemoryStore.ChatMessage m, String term) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_card);
-        card.setPadding(dp(15), dp(12), dp(15), dp(12));
-
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        cardLp.bottomMargin = dp(10);
-        card.setLayoutParams(cardLp);
-
-        // Linha de cima: quem falou e quando
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        boolean isUser = "user".equals(m.role);
-
-        TextView author = new TextView(this);
-        author.setText(isUser ? "Você" : "MiMo");
-        author.setTextSize(13);
-        author.setTypeface(null, Typeface.BOLD);
-        author.setTextColor(ContextCompat.getColor(this,
-                isUser ? R.color.ciano : R.color.texto_claro));
-        author.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView when = new TextView(this);
-        when.setText(formatDate(m.timestamp));
-        when.setTextSize(11);
-        when.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
-
-        row.addView(author);
-        row.addView(when);
-
-        // Texto da mensagem, com a palavra destacada
-        TextView body = new TextView(this);
-        body.setText(highlight(cleanText(m.text), term));
-        body.setTextSize(14);
-        body.setTextColor(ContextCompat.getColor(this, R.color.texto_claro));
-        body.setLineSpacing(dp(2), 1f);
-
-        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        bodyLp.topMargin = dp(6);
-        body.setLayoutParams(bodyLp);
-
-        card.addView(row);
-        card.addView(body);
-        listResults.addView(card);
-    }
-
-    private void addEmptyCard(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(13);
-        tv.setGravity(Gravity.CENTER);
-        tv.setLineSpacing(dp(3), 1f);
-        tv.setTextColor(ContextCompat.getColor(this, R.color.texto_suave));
-
-        int p = dp(22);
-        tv.setPadding(p, p, p, p);
-        tv.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        listResults.addView(tv);
-    }
-
-    // ==================== APOIO ====================
-
-    private String cleanText(String raw) {
-        if (raw == null) {
+    /** Tira acentos e deixa minusculo, para a busca encontrar mais coisas. */
+    private String normalizar(String texto) {
+        if (texto == null) {
             return "";
         }
-        return raw.replace("**", "").replace("#", "").trim();
+        String t = java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD);
+        t = t.replaceAll("\\p{M}+", "");
+        return t.toLowerCase(new Locale("pt", "BR"));
     }
 
-    private CharSequence highlight(String text, String term) {
-        if (text == null) {
-            return "";
+    private void mostrarVazio(String mensagem) {
+        if (txtEmpty != null) {
+            txtEmpty.setText(mensagem);
+            txtEmpty.setVisibility(View.VISIBLE);
         }
-        if (term == null || term.isEmpty()) {
-            return text;
+        if (listResults != null) {
+            listResults.setVisibility(View.GONE);
         }
-
-        Locale ptBr = new Locale("pt", "BR");
-        String lowerText = text.toLowerCase(ptBr);
-        String lowerTerm = term.toLowerCase(ptBr);
-
-        SpannableString span = new SpannableString(text);
-        int color = ContextCompat.getColor(this, R.color.ciano);
-
-        int start = 0;
-        int guard = 0;
-        while (guard < 200) {
-            guard++;
-            int idx = lowerText.indexOf(lowerTerm, start);
-            if (idx < 0) {
-                break;
-            }
-            int end = idx + lowerTerm.length();
-            span.setSpan(new ForegroundColorSpan(color), idx, end,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            span.setSpan(new StyleSpan(Typeface.BOLD), idx, end,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            start = end;
-        }
-        return span;
     }
 
-    private String formatDate(long timestamp) {
-        if (timestamp <= 0) {
-            return "";
+    // ==================== ABRIR RESULTADO ====================
+
+    private void abrirResultado(Resultado r) {
+        if (r == null) {
+            return;
         }
         try {
-            SimpleDateFormat fmt = new SimpleDateFormat("dd/MM • HH:mm", new Locale("pt", "BR"));
-            return fmt.format(new Date(timestamp));
-        } catch (Exception e) {
-            return "";
+            spaceStore.setAtivo(r.espacoId);
+        } catch (Exception ignored) {
         }
-    }
 
-    private int dp(int value) {
-        float density = getResources().getDisplayMetrics().density;
-        return (int) (value * density + 0.5f);
+        Intent it = new Intent(this, ChatActivity.class);
+        it.putExtra(SpacesActivity.EXTRA_ABRIR_ESPACO, r.espacoId);
+        it.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(it);
+        finish();
     }
 }
