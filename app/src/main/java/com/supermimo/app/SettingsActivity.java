@@ -38,6 +38,7 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView txtStatus;
 
     private TextView txtBackupInfo, txtDadosAtuais;
+    private BackupExportHelper.Painel painelExportacao;
 
     private MediaPlayer mediaPlayer;
     private TextToSpeech tts;
@@ -72,6 +73,7 @@ public class SettingsActivity extends AppCompatActivity {
         criarVozLocal();
         ocultarStatus();
         atualizarAreaDeProtecao();
+        painelExportacao = new BackupExportHelper.Painel(this);
 
         btnSave.setOnClickListener(v -> salvarAjustes());
         btnTestVoice.setOnClickListener(v -> testSelectedVoice());
@@ -81,6 +83,14 @@ public class SettingsActivity extends AppCompatActivity {
         }
         if (btnRestaurar != null) {
             btnRestaurar.setOnClickListener(v -> confirmarRestauracao());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (painelExportacao != null) {
+            painelExportacao.atualizar();
         }
     }
 
@@ -441,6 +451,10 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (painelExportacao != null) {
+            painelExportacao.fechar();
+        }
+
         if (mediaPlayer != null) {
             mediaPlayer.release();
             mediaPlayer = null;
