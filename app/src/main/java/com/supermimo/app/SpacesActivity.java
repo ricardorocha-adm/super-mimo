@@ -18,6 +18,9 @@ import java.util.List;
  * Mostra todos os espacos, com o MiMo Hub sempre em primeiro.
  * Tocar em um espaco abre a conversa dele. Segurar um espaco criado
  * abre a tela de edicao. O botao "Novo espaco" cria um espaco novo.
+ *
+ * Versao corrigida: o cabecalho respeita a barra de status do sistema
+ * e o botao de novo espaco usa a pilula ciano com texto branco.
  */
 public class SpacesActivity extends AppCompatActivity {
 
@@ -49,10 +52,14 @@ public class SpacesActivity extends AppCompatActivity {
             new NavBarHelper(this, navBar, NavBarHelper.TAB_SPACES);
         }
 
-        btnBack.setOnClickListener(v -> finish());
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
 
-        btnNewSpace.setOnClickListener(v ->
-                startActivity(new Intent(this, SpaceEditActivity.class)));
+        if (btnNewSpace != null) {
+            btnNewSpace.setOnClickListener(v ->
+                    startActivity(new Intent(this, SpaceEditActivity.class)));
+        }
     }
 
     @Override
