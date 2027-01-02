@@ -1,5 +1,6 @@
 package com.supermimo.app;
 
+import android.content.Intent;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -36,7 +37,7 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView txtStatus;
 
     private TextView txtBackupInfo, txtDadosAtuais, txtBackupSalvo;
-    private BackupExportHelper.Painel painelExportacao;
+    private ExportacaoPainel painelExportacao;
 
     private MediaPlayer mediaPlayer;
     private TextToSpeech tts;
@@ -67,12 +68,13 @@ public class SettingsActivity extends AppCompatActivity {
         Button btnTestVoice = findViewById(R.id.btnTestVoice);
         Button btnBackupAgora = findViewById(R.id.btnBackupAgora);
         Button btnRestaurar = findViewById(R.id.btnRestaurar);
+        Button btnExportBackup = findViewById(R.id.btnExportBackup);
 
         carregarValores();
         criarVozLocal();
         ocultarStatus();
         atualizarAreaDeProtecao();
-        painelExportacao = new BackupExportHelper.Painel(this);
+        painelExportacao = new ExportacaoPainel(this);
 
         btnSave.setOnClickListener(v -> salvarAjustes());
         btnTestVoice.setOnClickListener(v -> testSelectedVoice());
@@ -83,14 +85,28 @@ public class SettingsActivity extends AppCompatActivity {
         if (btnRestaurar != null) {
             btnRestaurar.setOnClickListener(v -> confirmarRestauracao());
         }
+        if (btnExportBackup != null) {
+            btnExportBackup.setOnClickListener(v -> abrirTelaExportacao());
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         atualizarAreaDeProtecao();
-        if (painelExportacao != null) {
-            painelExportacao.atualizar();
+    }
+
+    /** Abre a tela de exportacao do backup, no visual do app. */
+    private void abrirTelaExportacao() {
+        try {
+            startActivity(new Intent(this, ExportarActivity.class));
+        } catch (Exception e) {
+            DialogHelper.mostrar(this)
+                    .icone(R.drawable.ic_backup_export)
+                    .titulo("Não consegui abrir a tela de exportação")
+                    .mensagem("Tente novamente em alguns segundos.")
+                    .positivo("Entendi", null)
+                    .exibir();
         }
     }
 
